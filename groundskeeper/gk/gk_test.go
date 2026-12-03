@@ -1,0 +1,202 @@
+package gk_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/steading-ai/workshop/groundskeeper/foundation"
+	"github.com/steading-ai/workshop/groundskeeper/foundation/foundationtest"
+	"github.com/steading-ai/workshop/groundskeeper/gk"
+	"github.com/steading-ai/workshop/groundskeeper/manifest"
+)
+
+var acme = foundationtest.New("acme", "1.2.0").
+	Component("editor").
+	Managed(".editorconfig", "indent_size = {{.indent}}\n").
+	Var(foundation.Var{Name: "indent", Default: "2"}).
+	Component("agents").
+	Requires("editor").
+	Section("AGENTS.md", "lint", "Run the linter.\n").
+	Component("extra").
+	Scaffolded("EXTRA.md", "extra\n").
+	Build()
+
+type result struct {
+	code           int
+	stdout, stderr string
+}
+
+// lines returns stdout's JSON lines, decoded.
+func (r result) lines() []map[string]any {
+	var out []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(r.stdout), "\n") {
+		if line == "" {
+			continue
+		}
+		var m map[string]any
+		Expect(json.Unmarshal([]byte(line), &m)).To(Succeed(), line)
+		out = append(out, m)
+	}
+	return out
+}
+
+var _ = Describe("gk", Label("unit"), func() {
+	var dir string
+	BeforeEach(func() { dir = GinkgoT().TempDir() })
+
+	run := func(args ...string) result {
+		var stdout, stderr bytes.Buffer
+		full := append([]string{args[0], "-C", dir}, args[1:]...)
+		code := gk.Run(context.Background(), acme, full, strings.NewReader(""), &stdout, &stderr)
+		return result{code, stdout.String(), stderr.String()}
+	}
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		Expect(err).NotTo(HaveOccurred())
+		return string(data)
+	}
+
+	Describe("init", func() {
+		It("writes a manifest with every component and applies it", func() {
+			r := run("init")
+			Expect(r.code).To(Equal(gk.ExitOK), r.stderr)
+			Expect(r.lines()).To(HaveLen(3))
+			m, err := manifest.Parse([]byte(read(manifest.FileName)))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(m).To(Equal(manifest.Manifest{Foundation: "acme", Components: []string{"editor", "agents", "extra"}}))
+			Expect(read(".editorconfig")).To(Equal("indent_size = 2\n"))
+			Expect(read(manifest.LockFileName)).To(ContainSubstring("version = '1.2.0'"))
+		})
+
+		It("adopts the named components, the ones they require, and the vars given", func() {
+			r := run("init", "--component", "agents", "--var", "indent=4")
+			Expect(r.code).To(Equal(gk.ExitOK), r.stderr)
+			m, err := manifest.Parse([]byte(read(manifest.FileName)))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(m.Components).To(Equal([]string{"editor", "agents"}))
+			Expect(m.Vars).To(Equal(map[string]string{"indent": "4"}))
+			Expect(read(".editorconfig")).To(Equal("indent_size = 4\n"))
+		})
+
+		It("refuses when a manifest exists, naming it", func() {
+			Expect(os.WriteFile(filepath.Join(dir, manifest.FileName), []byte("foundation = 'acme'\n"), 0o644)).To(Succeed())
+			r := run("init")
+			Expect(r.code).To(Equal(gk.ExitFindings))
+			Expect(r.stderr).To(ContainSubstring(filepath.Join(dir, manifest.FileName)))
+			Expect(read(manifest.FileName)).To(Equal("foundation = 'acme'\n"))
+		})
+
+		DescribeTable("refuses a bad selection without writing anything",
+			func(args []string, message string) {
+				r := run(append([]string{"init"}, args...)...)
+				Expect(r.code).To(Equal(gk.ExitUsage))
+				Expect(r.stderr).To(ContainSubstring(message))
+				_, err := os.Stat(filepath.Join(dir, manifest.FileName))
+				Expect(os.IsNotExist(err)).To(BeTrue())
+			},
+			Entry("an unknown component", []string{"--component", "nope"}, "has no component"),
+			Entry("a malformed var", []string{"--var", "indent"}, "want name=value"),
+		)
+	})
+
+	Describe("apply", func() {
+		It("reports no changes after init, as text and as an empty JSON stream", func() {
+			Expect(run("init").code).To(Equal(gk.ExitOK))
+
+			r := run("apply", "-o", "text")
+			Expect(r.code).To(Equal(gk.ExitOK), r.stderr)
+			Expect(r.stdout).To(Equal("no changes\n"))
+
+			r = run("apply", "-o", "json")
+			Expect(r.code).To(Equal(gk.ExitOK), r.stderr)
+			Expect(r.stdout).To(BeEmpty())
+		})
+
+		It("refuses a conflict without --overwrite, and resolves it with", func() {
+			Expect(run("init").code).To(Equal(gk.ExitOK))
+			Expect(os.WriteFile(filepath.Join(dir, ".editorconfig"), []byte("indent_size = 8\n"), 0o644)).To(Succeed())
+
+			r := run("apply")
+			Expect(r.code).To(Equal(gk.ExitFindings))
+			Expect(r.lines()).To(ConsistOf(HaveKeyWithValue("kind", "conflict")))
+			var failure map[string]any
+			Expect(json.Unmarshal([]byte(r.stderr), &failure)).To(Succeed())
+			Expect(failure).To(HaveKeyWithValue("error", "1 conflicts; nothing written"))
+			Expect(read(".editorconfig")).To(Equal("indent_size = 8\n"))
+
+			r = run("apply", "--overwrite")
+			Expect(r.code).To(Equal(gk.ExitOK), r.stderr)
+			Expect(read(".editorconfig")).To(Equal("indent_size = 2\n"))
+		})
+
+		It("asks for init when there is no manifest", func() {
+			r := run("apply")
+			Expect(r.code).To(Equal(gk.ExitFindings))
+			Expect(r.stderr).To(ContainSubstring(`"next_step":"run gk init"`))
+		})
+	})
+
+	Describe("plan", func() {
+		It("prints the actions apply would take, without taking them", func() {
+			Expect(os.WriteFile(filepath.Join(dir, manifest.FileName), manifest.Manifest{Foundation: "acme", Components: []string{"editor"}}.Marshal(), 0o644)).To(Succeed())
+			r := run("plan", "-o", "text")
+			Expect(r.code).To(Equal(gk.ExitOK), r.stderr)
+			Expect(r.stdout).To(Equal("create .editorconfig (managed, editor): absent\n"))
+			_, err := os.Stat(filepath.Join(dir, ".editorconfig"))
+			Expect(os.IsNotExist(err)).To(BeTrue())
+		})
+	})
+
+	Describe("check", func() {
+		It("is clean after init", func() {
+			Expect(run("init").code).To(Equal(gk.ExitOK))
+			r := run("check")
+			Expect(r.code).To(Equal(gk.ExitOK), r.stdout+r.stderr)
+			Expect(r.stdout).To(BeEmpty())
+		})
+
+		It("reports an edited managed file as one gk/drift line and exits 1", func() {
+			Expect(run("init").code).To(Equal(gk.ExitOK))
+			Expect(os.WriteFile(filepath.Join(dir, ".editorconfig"), []byte("indent_size = 8\n"), 0o644)).To(Succeed())
+			r := run("check")
+			Expect(r.code).To(Equal(gk.ExitFindings))
+			lines := r.lines()
+			Expect(lines).To(HaveLen(1))
+			Expect(lines[0]).To(HaveKeyWithValue("rule", "gk/drift"))
+			Expect(lines[0]).To(HaveKeyWithValue("path", ".editorconfig"))
+			Expect(lines[0]).To(HaveKey("line"))
+			Expect(lines[0]).To(HaveKey("message"))
+			Expect(lines[0]).To(HaveKey("next_step"))
+		})
+	})
+
+	It("prints the foundation's and the engine's versions", func() {
+		r := run("version")
+		Expect(r.code).To(Equal(gk.ExitOK))
+		Expect(r.lines()).To(ConsistOf(SatisfyAll(
+			HaveKeyWithValue("foundation", "acme"),
+			HaveKeyWithValue("version", "1.2.0"),
+			HaveKey("engine"),
+		)))
+	})
+
+	DescribeTable("rejects bad usage with status 2",
+		func(args []string) {
+			var stdout, stderr bytes.Buffer
+			Expect(gk.Run(context.Background(), acme, args, nil, &stdout, &stderr)).To(Equal(gk.ExitUsage))
+			Expect(stderr.String()).NotTo(BeEmpty())
+		},
+		Entry("no command", []string{}),
+		Entry("an unknown command", []string{"frobnicate"}),
+		Entry("an unknown flag", []string{"plan", "--frob"}),
+		Entry("a bad output format", []string{"plan", "-o", "yaml"}),
+		Entry("a stray argument", []string{"plan", "extra"}),
+	)
+})

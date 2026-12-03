@@ -47,6 +47,15 @@ var _ = Describe("Parse", Label("unit"), func() {
 		}))
 	})
 
+	It("round-trips through Marshal", func() {
+		m, err := manifest.Parse([]byte(validManifest))
+		Expect(err).NotTo(HaveOccurred())
+		back, err := manifest.Parse(m.Marshal())
+		Expect(err).NotTo(HaveOccurred())
+		Expect(back).To(Equal(m))
+		Expect(manifest.Manifest{Foundation: "acme", Components: []string{"a"}}.Marshal()).NotTo(ContainSubstring("vars"))
+	})
+
 	It("names an unknown key and its line", func() {
 		_, err := manifest.Parse([]byte("foundation = \"acme\"\ncompnents = [\"editor\"]\n"))
 		Expect(err).To(MatchError(ContainSubstring("groundskeeper.toml:2: unknown key compnents")))

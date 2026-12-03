@@ -40,16 +40,16 @@ type Manifest struct {
 	// Components lists the adopted components by name.
 	Components []string `toml:"components"`
 	// Vars gives values for the components' vars.
-	Vars map[string]string `toml:"vars"`
+	Vars map[string]string `toml:"vars,omitempty"`
 	// Exceptions excuse paths from a rule.
-	Exceptions []Exception `toml:"exceptions"`
+	Exceptions []Exception `toml:"exceptions,omitempty"`
 }
 
 // Exception excuses a path, or the whole repository when Path is empty, from
 // one rule. A reason is required, so every exception explains itself.
 type Exception struct {
 	Rule   string `toml:"rule"`
-	Path   string `toml:"path"`
+	Path   string `toml:"path,omitempty"`
 	Reason string `toml:"reason"`
 }
 
@@ -85,6 +85,18 @@ func Parse(data []byte) (Manifest, error) {
 		return Manifest{}, errors.Join(errs...)
 	}
 	return m, nil
+}
+
+// Marshal encodes the manifest as TOML that Parse reads back unchanged.
+// Map keys are written in sorted order, so the output is stable.
+func (m Manifest) Marshal() []byte {
+	out, err := toml.Marshal(m)
+	if err != nil {
+		// Every field is a string, a slice of strings, a map of strings
+		// or a slice of structs of strings, which always encode.
+		panic(fmt.Sprintf("manifest: encode manifest: %v", err))
+	}
+	return out
 }
 
 // decode strictly decodes data into v, turning go-toml's errors into ones
