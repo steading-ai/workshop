@@ -1,6 +1,6 @@
 # API lint
 
-`cmd/buf-plugin-conventions` is a buf check plugin that enforces `docs/api-conventions.md` inside `buf lint`. Each rule below says what it checks, why, and gives a passing and a failing example. A spec fails if a rule has no section here or a section names no rule.
+`cmd/buf-plugin-conventions` is a buf check plugin that enforces `docs/api-conventions.md` inside `buf lint`. Each rule below says what it checks, why, and gives a passing and a failing example. A rule's section is the heading that is its ID; a spec fails if a rule has no section here or an upper-case heading names no rule.
 
 ## Enabling it
 
@@ -16,6 +16,8 @@ modules:
 plugins:
   - plugin: ["go", "tool", "buf-plugin-conventions"]
 ```
+
+`go tool` finds the plugin through the module in the current directory, so run `buf lint` from the repository root, as `hk` does.
 
 Rule IDs are stable, because an exception names them, as `except: [API_NAMING]` or under `ignore_only`. buf requires rule IDs in upper snake case, so the rules are `API_NAMING` and so on rather than `api/naming`.
 
@@ -151,9 +153,9 @@ rpc GetThing(GetThingRequest) returns (GetThingResponse) {
 
 ## API_FIELD_COMMENT
 
-**What it checks.** Every field has a non-empty leading comment, except fields named `request_id`, `page_size`, `page_token` and `next_page_token`, and a map's own key and value. It applies to deprecated fields too.
+**What it checks.** Every field, extension fields included, has a non-empty leading comment, except fields named `request_id`, `page_size`, `page_token` and `next_page_token`, and a map's own key and value. It applies to deprecated fields too.
 
-**Why.** A field's comment becomes the CLI flag's help and the MCP schema's description, which is all a model knows about the field. The four exempt fields mean the same everywhere (decisions 3 and 4), and the runtimes describe them. It replaces buf's `COMMENT_FIELD`, which has no exemptions.
+**Why.** A field's comment becomes the CLI flag's help and the MCP schema's description, which is all a model knows about the field. The four exempt fields mean the same everywhere (decisions 3 and 4), and the runtimes describe them. An extension's comment is what an author reads when setting the option. It replaces buf's `COMMENT_FIELD`, which has no exemptions.
 
 Passing:
 

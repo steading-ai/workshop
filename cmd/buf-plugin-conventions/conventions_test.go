@@ -97,6 +97,7 @@ var _ = Describe("The plugin", Label("unit"), func() {
 		It("reports only "+r.ID+" on its failing fixture", func() {
 			got := lint(filepath.Join(dir, "fail"))
 			Expect(got).NotTo(BeEmpty())
+			slices.Sort(got)
 			Expect(slices.Compact(got)).To(Equal([]string{r.ID}))
 		})
 	}
