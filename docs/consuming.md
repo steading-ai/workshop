@@ -34,23 +34,37 @@ go get github.com/steading-ai/workshop@latest
 
 ## Generating an API with protoc-gen-surface
 
-A consumer whose API is protobuf generates its Go code, Connect handlers and surfaces with the released plugins, wired by the foundation's `interfaces` component (`docs/foundation.md`). The component brings Workshop's surface protos into the repository, so nothing is copied out of the module cache. Run each step from the repository root with the environment above; the steps that reach `proxy.golang.org` or the Buf Schema Registry need the network once, and generation afterwards needs none.
+A consumer whose API is protobuf generates its Go code, Connect handlers and surfaces with the released plugins, wired by the foundation's `interfaces` component (`docs/foundation.md`). The component brings Workshop's surface protos into the repository, so nothing is copied out of the module cache. Every step runs from the repository root with the environment from [The consumer's environment](#the-consumers-environment) exported. That environment's `GOPROXY` serves Workshop from the file proxy and every other module from `proxy.golang.org`; each step below says which of the two it reaches. Once modules and the googleapis dependency are cached, generation needs no network.
 
-1. Require the plugins as Go tools, at the release the repository takes. `protoc-gen-go` and `protoc-gen-connect-go` aren't Workshop's, so they come from `proxy.golang.org` through the `GOPROXY` chain above; a file-only proxy can't serve them.
+A `go.work` in a parent directory makes the go command resolve against that workspace instead of the repository, and every `go tool` plugin then fails with `no such tool`. Export `GOWORK=off` in such a tree.
+
+0. Start a repository with a module and the foundation's command-line tool. `gk` comes from the file proxy; mise reads `GOPROXY` from the environment. Requiring Workshop later raises the `go` directive to Workshop's, so pin at least that toolchain, which `go list -m -f '{{.GoVersion}}' github.com/steading-ai/workshop@vX.Y.Z` prints.
+
+   ```bash
+   git init
+   mise use go@<Workshop's go version>
+   go mod init <module>
+   mise use go:github.com/steading-ai/workshop/foundation/cmd/gk@vX.Y.Z
+   ```
+
+1. Require the plugins as Go tools, at the release `gk` came from. Workshop's three come from the file proxy; `protoc-gen-go` and `protoc-gen-connect-go` aren't Workshop's and come from `proxy.golang.org`, which a file-only `GOPROXY` can't serve.
 
    ```bash
    go get -tool github.com/steading-ai/workshop/cmd/devtool@vX.Y.Z github.com/steading-ai/workshop/cmd/protoc-gen-surface@vX.Y.Z github.com/steading-ai/workshop/cmd/buf-plugin-conventions@vX.Y.Z google.golang.org/protobuf/cmd/protoc-gen-go connectrpc.com/connect/v2/cmd/protoc-gen-connect-go
    ```
 
-2. Adopt the `interfaces` component with `gk init` or, in a repository that has adopted the foundation already, by adding it to `groundskeeper.toml` and running `gk apply` (`docs/foundation.md` "Installing"). It writes `buf.gen.yaml`, with `strategy: all` for `protoc-gen-surface`, the managed section of `buf.yaml`, and `third_party/steading/surface/v1/`, which the repository's protos import as `steading/surface/v1/options.proto`.
+2. Adopt the foundation with the `interfaces` component, then install the `buf` it pins; `mise install` with no tool installs the rest of the pins too, which `hk check` needs. Neither step uses `GOPROXY`: `gk` writes files from its own release, and mise downloads `buf` from its own release. `describe_cmd` names the command that prints the product's MCP interface (see [Budgeting the MCP interface](#budgeting-the-mcp-interface)); the product provides it, and only step 5's `generate` runs it.
 
    ```bash
    gk init --var project=<slug> --var proto=true --var go_package_prefix=<module>/gen --var describe_cmd="go run ./cmd/<bin> mcp --describe"
+   mise install buf
    ```
+
+   It writes `buf.gen.yaml`, with `strategy: all` for `protoc-gen-surface`, the managed section of `buf.yaml`, and `third_party/steading/surface/v1/`, which the repository's protos import as `steading/surface/v1/options.proto`. A repository that adopted the foundation already adds `interfaces` to `groundskeeper.toml`, with the same vars, and runs `gk apply`.
 
 3. Write the protos under `proto/`. `buf dep update` refuses a module with no `.proto` file, so at least one must exist before the next step.
 
-4. Add googleapis after the managed section of `buf.yaml`, and lock it. `buf dep update` writes `buf.lock`, which the repository commits.
+4. Add googleapis after the managed section of `buf.yaml`, and lock it. `buf dep update` reaches the Buf Schema Registry, not a Go proxy, and writes `buf.lock`, which the repository commits.
 
    ```yaml
    # gk:end interfaces
@@ -62,15 +76,17 @@ A consumer whose API is protobuf generates its Go code, Connect handlers and sur
    buf dep update
    ```
 
-5. Generate, then tidy, which adds `google.golang.org/genproto` for the googleapis imports, and build. `go tool devtool generate` runs `buf generate` and then measures the MCP footprint (see below); `buf generate` alone does only the first.
+5. Generate, then tidy and build. `buf generate` runs the plugins as `go tool` from the module cache, with no network. `go mod tidy` adds `google.golang.org/genproto` for the googleapis imports, from `proxy.golang.org`.
 
    ```bash
-   go tool devtool generate
+   buf generate
    go mod tidy
    go build ./...
    ```
 
-The managed `buf.gen.yaml` sets `go_package_prefix` on the repository's own protos and leaves Workshop's and googleapis' Go packages alone, which the generated code imports. A `go.work` in a parent directory makes `go tool` resolve against the workspace rather than the repository, and every plugin then fails with `no such tool`; run with `GOWORK=off` there.
+   Once the product's `describe_cmd` command exists, run `go tool devtool generate` instead of `buf generate`. It runs `buf generate` and then writes `interface-footprint.json` from the describe output, and `go tool devtool check-generated` compares both with what is committed. Until that command exists, `generate` fails at the footprint.
+
+The managed `buf.gen.yaml` sets `go_package_prefix` on the repository's own protos and leaves Workshop's and googleapis' Go packages alone, which the generated code imports.
 
 ## Budgeting the MCP interface
 
