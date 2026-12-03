@@ -50,6 +50,16 @@ linters:
             - github.com/onsi/gomega
             - golang.org/x/mod
             - github.com/pelletier/go-toml/v2
+            - github.com/santhosh-tekuri/jsonschema/v6
+        # WR1: the JSON Schema validator checks generated schemas in specs;
+        # nothing Workshop ships validates schemas.
+        jsonschema-only-in-specs:
+          files:
+            - $all
+            - "!$test"
+          deny:
+            - pkg: github.com/santhosh-tekuri/jsonschema/v6
+              desc: only specs may use the JSON Schema validator (docs/adr/0001-repository.md)
         # WR1: AWS clients are heavy and only two leaf packages need them.
         aws-only-in-leaves:
           files:
