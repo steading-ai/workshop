@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -80,14 +81,49 @@ func (p *Printer) Print(msg proto.Message) error {
 		return err
 	}
 	var b strings.Builder
-	if err := p.text(&b, msg.ProtoReflect(), 0); err != nil {
+	if err := p.message(&b, msg.ProtoReflect(), 0); err != nil {
 		return err
 	}
 	_, err := io.WriteString(p.out, b.String())
 	return err
 }
 
-const indent = "  "
+const (
+	indent     = "  "
+	valuePunct = `,"`
+	keyPunct   = `,":`
+)
+
+// message renders m at depth on lines of its own: its hook's text, {} when
+// it has no populated field, or its fields.
+func (p *Printer) message(b *strings.Builder, m protoreflect.Message, depth int) error {
+	if _, ok := p.hooks[string(m.Descriptor().FullName())]; !ok && empty(m) {
+		b.WriteString(strings.Repeat(indent, depth) + "{}\n")
+		return nil
+	}
+	return p.text(b, m, depth)
+}
+
+// nested renders m as the value of name at depth: name: {} when it is
+// empty and has no hook, otherwise name: and m one level deeper.
+func (p *Printer) nested(b *strings.Builder, name string, m protoreflect.Message, depth int) error {
+	pad := strings.Repeat(indent, depth)
+	if _, ok := p.hooks[string(m.Descriptor().FullName())]; !ok && empty(m) {
+		fmt.Fprintf(b, "%s%s: {}\n", pad, name)
+		return nil
+	}
+	fmt.Fprintf(b, "%s%s:\n", pad, name)
+	return p.text(b, m, depth+1)
+}
+
+func empty(m protoreflect.Message) bool {
+	none := true
+	m.Range(func(protoreflect.FieldDescriptor, protoreflect.Value) bool {
+		none = false
+		return false
+	})
+	return none
+}
 
 // text renders m's populated fields at depth, in declaration order: a
 // scalar as name: value, with the values of one message aligned; a message
@@ -141,7 +177,7 @@ func (p *Printer) text(b *strings.Builder, m protoreflect.Message, depth int) er
 			list := v.List()
 			for i := range list.Len() {
 				var elem strings.Builder
-				if err := p.text(&elem, list.Get(i).Message(), 0); err != nil {
+				if err := p.message(&elem, list.Get(i).Message(), 0); err != nil {
 					return err
 				}
 				first := true
@@ -154,8 +190,7 @@ func (p *Printer) text(b *strings.Builder, m protoreflect.Message, depth int) er
 				}
 			}
 		default:
-			fmt.Fprintf(b, "%s%s:\n", pad, name)
-			if err := p.text(b, v.Message(), depth+1); err != nil {
+			if err := p.nested(b, name, v.Message(), depth); err != nil {
 				return err
 			}
 		}
@@ -166,22 +201,22 @@ func (p *Printer) text(b *strings.Builder, m protoreflect.Message, depth int) er
 func (p *Printer) mapEntries(b *strings.Builder, fd protoreflect.FieldDescriptor, m protoreflect.Map, depth int) error {
 	pad := strings.Repeat(indent, depth)
 	type entry struct {
-		key string
+		key protoreflect.MapKey
 		val protoreflect.Value
 	}
 	var entries []entry
 	width := 0
 	m.Range(func(k protoreflect.MapKey, v protoreflect.Value) bool {
-		entries = append(entries, entry{k.String(), v})
-		width = max(width, len(k.String()))
+		entries = append(entries, entry{k, v})
+		width = max(width, len(text(k.String(), keyPunct)))
 		return true
 	})
-	slices.SortFunc(entries, func(a, b entry) int { return strings.Compare(a.key, b.key) })
+	slices.SortFunc(entries, func(a, b entry) int { return compareKeys(fd.MapKey().Kind(), a.key, b.key) })
 	val := fd.MapValue()
 	for _, e := range entries {
+		key := text(e.key.String(), keyPunct)
 		if val.Message() != nil && !wellKnown(val.Message()) {
-			fmt.Fprintf(b, "%s%s:\n", pad, e.key)
-			if err := p.text(b, e.val.Message(), depth+1); err != nil {
+			if err := p.nested(b, key, e.val.Message(), depth); err != nil {
 				return err
 			}
 			continue
@@ -190,9 +225,48 @@ func (p *Printer) mapEntries(b *strings.Builder, fd protoreflect.FieldDescriptor
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(b, "%s%-*s %s\n", pad, width+1, e.key+":", s)
+		fmt.Fprintf(b, "%s%-*s %s\n", pad, width+1, key+":", s)
 	}
 	return nil
+}
+
+// compareKeys orders map keys by value: numbers numerically, false before
+// true, and strings bytewise.
+func compareKeys(kind protoreflect.Kind, a, b protoreflect.MapKey) int {
+	switch kind {
+	case protoreflect.BoolKind:
+		return cmp.Compare(boolInt(a.Bool()), boolInt(b.Bool()))
+	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind,
+		protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
+		return cmp.Compare(a.Int(), b.Int())
+	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind, protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
+		return cmp.Compare(a.Uint(), b.Uint())
+	}
+	return strings.Compare(a.String(), b.String())
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// text returns s as written when it is non-empty, every rune is printable,
+// and it has no leading or trailing space and none of punct, which could be
+// mistaken for the rendering's own punctuation; otherwise it returns s
+// quoted, as Go writes a string literal. A value's punct is a comma and a
+// quote, which a list joins with; a map key's adds the colon after it.
+func text(s, punct string) string {
+	if s == "" || strings.TrimSpace(s) != s || strings.ContainsAny(s, punct) {
+		return strconv.Quote(s)
+	}
+	for _, r := range s {
+		if !strconv.IsPrint(r) {
+			return strconv.Quote(s)
+		}
+	}
+	return s
 }
 
 // inline reports whether a field renders on its own line: a scalar, a
@@ -237,7 +311,7 @@ func single(fd protoreflect.FieldDescriptor, v protoreflect.Value) (string, erro
 	case protoreflect.BytesKind:
 		return base64.StdEncoding.EncodeToString(v.Bytes()), nil
 	case protoreflect.StringKind:
-		return v.String(), nil
+		return text(v.String(), valuePunct), nil
 	case protoreflect.MessageKind, protoreflect.GroupKind:
 		data, err := codec.Marshal(v.Message().Interface())
 		if err != nil {

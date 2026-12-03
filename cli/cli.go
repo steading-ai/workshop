@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
@@ -32,9 +33,10 @@ const (
 	ExitUsage   = 2
 )
 
-// ExitError ends a command with Code, a status above 2 that the command
-// documents. Err, when set, is rendered on stderr like any failure. A Code
-// of 2 or less is reserved, and Run exits 1 instead.
+// ExitError ends a command with Code, a status from 3 to 255 that the
+// command documents. Err, when set, is rendered on stderr like any failure.
+// Any other Code is reserved or can't be an exit status, and Run exits 1
+// instead.
 type ExitError struct {
 	Code int
 	Err  error
@@ -54,8 +56,11 @@ type usageError struct{ err error }
 
 func (e usageError) Error() string { return e.err.Error() }
 
-// The reserved root flags, and their shorthands.
-var reserved = map[string]string{"output": "o", "quiet": "q"}
+// The reserved root flags and their shorthands.
+var reserved = []struct{ name, short string }{{"output", "o"}, {"quiet", "q"}}
+
+// ran marks a root Run has prepared, in its Annotations.
+const ran = "steading.cli/run"
 
 // Option adjusts Run.
 type Option func(*Printer)
@@ -71,26 +76,34 @@ func WithTerminal(isTerminal func(io.Writer) bool) Option {
 	return func(p *Printer) { p.isTerminal = isTerminal }
 }
 
-// Run runs root, a command tree not run before, with args and returns the
-// exit status. It adds the reserved
-// root flags --output (-o) and --quiet (-q), refusing to start when a
-// command already defines one of them or their shorthands, and gives every
-// command a Printer, found with PrinterFrom.
+// Run runs root with args and returns the exit status. root is a command
+// tree Run hasn't been given before: Run adds the reserved root flags
+// --output (-o) and --quiet (-q), refusing to start when a command already
+// defines one of them or their shorthands, and gives every command a
+// Printer, found with PrinterFrom.
+//
+// stdout carries only what commands print, help and shell completion;
+// cobra's own notices, such as a deprecation warning, go to stderr.
 func Run(root *cobra.Command, args []string, stdin io.Reader, stdout, stderr io.Writer, opts ...Option) int {
 	p := &Printer{out: stdout, hooks: map[string]TextHook{}, isTerminal: isTerminal}
 	for _, opt := range opts {
 		opt(p)
 	}
+	if _, again := root.Annotations[ran]; again {
+		writeFailure(stderr, connect.NewError(connect.CodeInternal, "cli: Run was given a command tree it has already run"))
+		return ExitFailure
+	}
 	if err := Reserve(root); err != nil {
 		writeFailure(stderr, connect.NewError(connect.CodeInternal, err.Error()))
 		return ExitFailure
 	}
+	if root.Annotations == nil {
+		root.Annotations = map[string]string{}
+	}
+	root.Annotations[ran] = ""
 	pf := root.PersistentFlags()
 	pf.StringVarP(&p.mode, "output", "o", "", "output format: json or text; json when stdout isn't a terminal")
 	pf.BoolVarP(&p.quiet, "quiet", "q", false, "print nothing on success")
-	root.PersistentPreRunE = chainPreRun(root.PersistentPreRunE, func(*cobra.Command, []string) error {
-		return p.resolve()
-	})
 
 	if args == nil {
 		// cobra reads os.Args when given nil.
@@ -98,15 +111,45 @@ func Run(root *cobra.Command, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	root.SetArgs(args)
 	root.SetIn(stdin)
-	root.SetOut(stdout)
 	root.SetErr(stderr)
+	help := root.HelpFunc()
+	root.SetHelpFunc(func(c *cobra.Command, args []string) {
+		c.SetOut(stdout)
+		help(c, args)
+	})
 	root.SilenceErrors = true
 	root.SilenceUsage = true
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
-	wrapArgs(root)
+	root.InitDefaultHelpCmd()
+	// The completion scripts are written to the writer root has when the
+	// command is made.
+	root.SetOut(stdout)
+	root.InitDefaultCompletionCmd(args...)
+	root.SetOut(stderr)
+	if len(args) > 0 && (args[0] == cobra.ShellCompRequestCmd || args[0] == cobra.ShellCompNoDescRequestCmd) {
+		// The shell reads completions from stdout.
+		root.SetOut(stdout)
+	}
+	for _, c := range root.Commands() {
+		if c.Name() == "help" {
+			c.Args = helpTopic
+		}
+	}
+	wrapArgs(root, p)
 
 	err := root.ExecuteContext(context.WithValue(context.Background(), printerKey{}, p))
 	return exit(stderr, err)
+}
+
+// helpTopic refuses a help topic that names no command.
+func helpTopic(c *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+	if found, rest, err := c.Root().Find(args); err != nil || len(rest) > 0 || found == nil {
+		return fmt.Errorf("unknown help topic %q", strings.Join(args, " "))
+	}
+	return nil
 }
 
 // Reserve reports a command under root that defines a reserved flag, by
@@ -115,15 +158,15 @@ func Reserve(root *cobra.Command) error {
 	var errs []error
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
-		for _, fs := range []*pflag.FlagSet{c.LocalFlags(), c.PersistentFlags()} {
-			fs.VisitAll(func(f *pflag.Flag) {
-				for name, short := range reserved {
-					if f.Name == name || (f.Shorthand != "" && f.Shorthand == short) {
-						errs = append(errs, fmt.Errorf("cli: %q defines --%s, which conflicts with the reserved flag --%s (-%s)", c.CommandPath(), f.Name, name, short))
-					}
+		// LocalFlags holds the command's own flags, persistent ones
+		// included, and none it inherits.
+		c.LocalFlags().VisitAll(func(f *pflag.Flag) {
+			for _, r := range reserved {
+				if f.Name == r.name || (f.Shorthand != "" && f.Shorthand == r.short) {
+					errs = append(errs, fmt.Errorf("cli: %q defines --%s, which conflicts with the reserved flag --%s (-%s)", c.CommandPath(), f.Name, r.name, r.short))
 				}
-			})
-		}
+			}
+		})
 		for _, sub := range c.Commands() {
 			walk(sub)
 		}
@@ -132,28 +175,21 @@ func Reserve(root *cobra.Command) error {
 	return errors.Join(errs...)
 }
 
-func chainPreRun(next func(*cobra.Command, []string) error, first func(*cobra.Command, []string) error) func(*cobra.Command, []string) error {
-	return func(c *cobra.Command, args []string) error {
-		if err := first(c, args); err != nil {
-			return err
-		}
-		if next != nil {
-			return next(c, args)
-		}
-		return nil
-	}
-}
-
-// wrapArgs makes every command's argument validation report a usage error,
-// and gives a command that only groups others a run that refuses arguments
-// and prints its help otherwise, since cobra prints help and succeeds for a
-// command with no run before it validates arguments.
-func wrapArgs(c *cobra.Command) {
+// wrapArgs makes every command's argument validation report a usage error
+// and settle the output mode, since cobra validates arguments after parsing
+// flags and before any pre-run, for every command it runs. It gives a
+// command that only groups others a run that prints its help, since cobra
+// prints help and succeeds for a command with no run before it validates
+// arguments.
+func wrapArgs(c *cobra.Command, p *Printer) {
 	if !c.Runnable() && c.HasSubCommands() {
 		c.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
 	}
 	validate := c.Args
 	c.Args = func(c *cobra.Command, args []string) error {
+		if err := p.resolve(); err != nil {
+			return err
+		}
 		var err error
 		switch {
 		case validate != nil:
@@ -167,7 +203,7 @@ func wrapArgs(c *cobra.Command) {
 		return nil
 	}
 	for _, sub := range c.Commands() {
-		wrapArgs(sub)
+		wrapArgs(sub, p)
 	}
 }
 
@@ -181,7 +217,7 @@ func exit(stderr io.Writer, err error) int {
 	}
 	code := ExitFailure
 	if ee, ok := errors.AsType[*ExitError](err); ok {
-		if ee.Code > ExitUsage {
+		if ee.Code > ExitUsage && ee.Code <= 255 {
 			code = ee.Code
 		}
 		if ee.Err == nil {

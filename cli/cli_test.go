@@ -106,6 +106,93 @@ var _ = Describe("Run", Label("unit"), func() {
 		Expect(r.stderr).To(BeEmpty())
 	})
 
+	It("exits 1 for an ExitError whose code can't be a command's own status, rendering its error", func() {
+		for _, code := range []int{-1, 0, 2, 256} {
+			root := &cobra.Command{Use: "example", RunE: func(*cobra.Command, []string) error {
+				return &cli.ExitError{Code: code, Err: rpcerror.New(surfacev1.CommonReason_COMMON_REASON_NOT_FOUND, "gone")}
+			}}
+			r := run(root, false)
+			Expect(r.status).To(Equal(cli.ExitFailure), "code %d", code)
+			Expect(failure(r.stderr)).To(HaveKeyWithValue("message", "gone"))
+		}
+	})
+
+	It("still reports a failure with --quiet", func() {
+		r := run(tree(rpcerror.New(surfacev1.CommonReason_COMMON_REASON_NOT_FOUND, "no such thing")), false, "thing", "fail", "-q")
+		Expect(r.status).To(Equal(cli.ExitFailure))
+		Expect(failure(r.stderr)).To(HaveKeyWithValue("message", "no such thing"))
+	})
+
+	It("settles the output mode for a command under its own PersistentPreRunE", func() {
+		root := tree(nil)
+		shadow := &cobra.Command{Use: "shadow", PersistentPreRunE: func(*cobra.Command, []string) error { return nil }}
+		shadow.AddCommand(&cobra.Command{Use: "get", RunE: func(c *cobra.Command, _ []string) error {
+			return cli.PrinterFrom(c).Print(&examplev1.Thing{ThingId: "x"})
+		}})
+		root.AddCommand(shadow)
+		Expect(run(root, false, "shadow", "get").stdout).To(Equal(`{"thing_id":"x"}` + "\n"))
+		root = tree(nil)
+		shadow = &cobra.Command{Use: "shadow", PersistentPreRunE: func(*cobra.Command, []string) error { return nil }}
+		shadow.AddCommand(&cobra.Command{Use: "get", RunE: func(*cobra.Command, []string) error { return nil }})
+		root.AddCommand(shadow)
+		Expect(run(root, false, "shadow", "get", "-o", "yaml").status).To(Equal(cli.ExitUsage))
+	})
+
+	It("keeps cobra's deprecation notices off stdout", func() {
+		root := tree(nil)
+		root.AddCommand(&cobra.Command{Use: "dep", Deprecated: "use thing get", RunE: func(c *cobra.Command, _ []string) error {
+			return cli.PrinterFrom(c).Print(&examplev1.Thing{ThingId: "x"})
+		}})
+		old := &cobra.Command{Use: "old", RunE: func(*cobra.Command, []string) error {
+			return rpcerror.New(surfacev1.CommonReason_COMMON_REASON_NOT_FOUND, "gone")
+		}}
+		old.Flags().Bool("legacy", false, "")
+		Expect(old.Flags().MarkDeprecated("legacy", "use nothing")).To(Succeed())
+		root.AddCommand(old)
+
+		r := run(root, false, "dep")
+		Expect(r.stdout).To(Equal(`{"thing_id":"x"}` + "\n"))
+		Expect(r.stderr).To(ContainSubstring("deprecated"))
+
+		r = run(root, false, "old", "--legacy")
+		Expect(r.status).To(Equal(cli.ExitFailure))
+		Expect(r.stdout).To(BeEmpty())
+	})
+
+	It("prints help on stdout and exits 0", func() {
+		for _, args := range [][]string{{"--help"}, {"help", "thing"}, {"thing"}, {"completion", "bash"}} {
+			r := run(tree(nil), false, args...)
+			Expect(r.status).To(Equal(cli.ExitOK), "%v", args)
+			Expect(r.stdout).NotTo(BeEmpty(), "%v", args)
+			Expect(r.stderr).To(BeEmpty(), "%v", args)
+		}
+	})
+
+	It("answers shell completion requests on stdout", func() {
+		r := run(tree(nil), false, "__complete", "thi")
+		Expect(r.status).To(Equal(cli.ExitOK))
+		Expect(r.stdout).To(HavePrefix("thing\n"))
+	})
+
+	DescribeTable("exits 2 for an unknown topic of cobra's own commands",
+		func(args ...string) {
+			r := run(tree(nil), false, args...)
+			Expect(r.status).To(Equal(cli.ExitUsage))
+			Expect(r.stdout).To(BeEmpty())
+			Expect(failure(r.stderr)).To(HaveKeyWithValue("code", "invalid_argument"))
+		},
+		Entry("help", "help", "nosuch"),
+		Entry("completion", "completion", "nosuch"),
+	)
+
+	It("refuses a command tree it has already run", func() {
+		root := tree(nil)
+		run(root, false, "thing", "get", "t1")
+		r := run(root, false, "thing", "get", "t1")
+		Expect(r.status).To(Equal(cli.ExitFailure))
+		Expect(failure(r.stderr)["message"]).To(ContainSubstring("already run"))
+	})
+
 	It("refuses to start when a command defines a reserved flag, naming it", func() {
 		root := tree(nil)
 		clash := &cobra.Command{Use: "clash", RunE: func(*cobra.Command, []string) error { return nil }}
@@ -114,6 +201,20 @@ var _ = Describe("Run", Label("unit"), func() {
 		r := run(root, false, "thing", "get", "t1")
 		Expect(r.status).To(Equal(cli.ExitFailure))
 		Expect(failure(r.stderr)["message"]).To(ContainSubstring(`"example clash" defines --format, which conflicts with the reserved flag --output (-o)`))
+	})
+})
+
+var _ = Describe("Reserve", Label("unit"), func() {
+	It("names each conflict once, by name or shorthand, at any depth", func() {
+		root := tree(nil)
+		root.PersistentFlags().BoolP("quick", "q", false, "")
+		nested := &cobra.Command{Use: "nested"}
+		nested.PersistentFlags().String("output", "", "")
+		root.Commands()[0].AddCommand(nested)
+		err := cli.Reserve(root)
+		Expect(err).To(MatchError(`cli: "example" defines --quick, which conflicts with the reserved flag --quiet (-q)` + "\n" +
+			`cli: "example thing nested" defines --output, which conflicts with the reserved flag --output (-o)`))
+		Expect(cli.Reserve(tree(nil))).To(Succeed())
 	})
 })
 
@@ -153,6 +254,21 @@ attributes:
   - thing_id: t2
 next_page_token: n
 `))
+	})
+
+	It("shows empty messages, quotes ambiguous strings and writes unknown enum numbers", func() {
+		print := func(m proto.Message) string {
+			root := &cobra.Command{Use: "example", RunE: func(c *cobra.Command, _ []string) error {
+				return cli.PrinterFrom(c).Print(m)
+			}}
+			return run(root, true).stdout
+		}
+		Expect(print(&examplev1.ListThingsResponse{Things: []*examplev1.Thing{{}, {ThingId: "a"}}})).To(Equal("things:\n  - {}\n  - thing_id: a\n"))
+		Expect(print(&examplev1.GetThingResponse{Thing: &examplev1.Thing{}})).To(Equal("thing: {}\n"))
+		Expect(print(&examplev1.DeleteThingResponse{})).To(Equal("{}\n"))
+		Expect(print(&examplev1.Thing{Title: "a\nb: c", Labels: []string{"a, b", "c"}})).To(Equal(`title:  "a\nb: c"` + "\n" + `labels: "a, b", c` + "\n"))
+		Expect(print(&examplev1.Thing{Title: "see https://example.com"})).To(Equal("title: see https://example.com\n"))
+		Expect(print(&examplev1.Thing{Priority: examplev1.Priority(9)})).To(Equal("priority: 9\n"))
 	})
 
 	It("renders a message with its hook in text mode", func() {
