@@ -15,8 +15,7 @@ import (
 )
 
 // files holds every component's templates, one directory per component.
-// Templates for dotfiles are stored without the dot, because embed skips
-// dotfiles in a directory pattern.
+// A template for a dotfile is stored without the dot.
 //
 //go:embed files
 var files embed.FS
@@ -24,16 +23,6 @@ var files embed.FS
 // Name is the foundation's name, as gk version and groundskeeper.toml give
 // it.
 const Name = "steading"
-
-// The tool versions the tools component pins by default: Workshop's own
-// pins in its mise.toml, which a unit spec keeps in step.
-const (
-	DefaultGo           = "1.27.4"
-	DefaultBuf          = "1.75.0"
-	DefaultGolangciLint = "2.15.0"
-	DefaultHk           = "2.15.0"
-	DefaultRumdl        = "0.3.10"
-)
 
 var (
 	toolVersion = regexp.MustCompile(`[0-9]+(\.[0-9]+)*`)
@@ -60,14 +49,16 @@ func Steading() gkf.Foundation {
 				Summary: "mise pins for go, buf, golangci-lint, hk and rumdl",
 				Files:   sub("tools"),
 				Entries: []gkf.Entry{
-					{Path: "mise.toml", Source: "mise.toml", Class: gkf.ManagedSection, Section: "tools"},
+					{Path: ".mise/config.toml", Source: "mise.toml", Class: gkf.Managed},
 				},
+				// The defaults are Workshop's own pins in its mise.toml, which a
+				// unit spec keeps in step.
 				Vars: []gkf.Var{
-					{Name: "go", Default: DefaultGo, Pattern: toolVersion, Usage: "the Go toolchain version"},
-					{Name: "buf", Default: DefaultBuf, Pattern: toolVersion, Usage: "the buf version"},
-					{Name: "golangci_lint", Default: DefaultGolangciLint, Pattern: toolVersion, Usage: "the golangci-lint version"},
-					{Name: "hk", Default: DefaultHk, Pattern: toolVersion, Usage: "the hk version"},
-					{Name: "rumdl", Default: DefaultRumdl, Pattern: toolVersion, Usage: "the rumdl version"},
+					{Name: "go", Default: "1.27.4", Pattern: toolVersion, Usage: "the Go toolchain version"},
+					{Name: "buf", Default: "1.75.0", Pattern: toolVersion, Usage: "the buf version"},
+					{Name: "golangci_lint", Default: "2.15.0", Pattern: toolVersion, Usage: "the golangci-lint version"},
+					{Name: "hk", Default: "2.15.0", Pattern: toolVersion, Usage: "the hk version"},
+					{Name: "rumdl", Default: "0.3.10", Pattern: toolVersion, Usage: "the rumdl version"},
 				},
 			},
 			{
@@ -84,11 +75,12 @@ func Steading() gkf.Foundation {
 			},
 			{
 				Name:    "checks",
-				Summary: "an hk.pkl running every check, and the Markdown rule it enforces",
+				Summary: "an hk.pkl running every check and the repository's own steps, and the Markdown rule it enforces",
 				Files:   sub("checks"),
 				Entries: []gkf.Entry{
 					{Path: "hk.pkl", Source: "hk.pkl", Class: gkf.Managed},
-					{Path: ".rumdl.toml", Source: "rumdl.toml", Class: gkf.Managed},
+					{Path: "hk.steps.pkl", Source: "hk.steps.pkl", Class: gkf.Scaffolded},
+					{Path: ".rumdl.toml", Source: "rumdl.toml", Class: gkf.Scaffolded},
 				},
 				Vars: []gkf.Var{
 					{Name: "proto", Default: "false", Pattern: boolean, Usage: "true when the repository has protobuf under proto/, to lint it with buf"},

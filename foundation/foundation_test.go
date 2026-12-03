@@ -56,20 +56,24 @@ var _ = Describe("the steading foundation", Label("unit"), func() {
 	It("pins by default the tool versions Workshop's own mise.toml pins", func() {
 		data, err := os.ReadFile("../mise.toml")
 		Expect(err).NotTo(HaveOccurred())
-		pins := map[string]string{
-			`go`:                   foundation.DefaultGo,
-			`buf`:                  foundation.DefaultBuf,
-			`golangci-lint`:        foundation.DefaultGolangciLint,
-			`hk`:                   foundation.DefaultHk,
-			`"github:rvben/rumdl"`: foundation.DefaultRumdl,
+		tools := component("tools")
+		keys := map[string]string{
+			"go":            `go`,
+			"buf":           `buf`,
+			"golangci_lint": `golangci-lint`,
+			"hk":            `hk`,
+			"rumdl":         `"github:rvben/rumdl"`,
 		}
-		for tool, version := range pins {
-			line := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(tool) + ` = "([^"]+)"$`)
+		Expect(tools.Vars).To(HaveLen(len(keys)))
+		for _, v := range tools.Vars {
+			key, ok := keys[v.Name]
+			Expect(ok).To(BeTrue(), "unexpected var %s", v.Name)
+			line := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(key) + ` = "([^"]+)"$`)
 			m := line.FindSubmatch(data)
-			Expect(m).NotTo(BeNil(), "mise.toml pins no %s", tool)
-			Expect(string(m[1])).To(Equal(version), tool)
+			Expect(m).NotTo(BeNil(), "mise.toml pins no %s", key)
+			Expect(v.Default).To(Equal(string(m[1])), v.Name)
+			Expect(render(tools, ".mise/config.toml", nil)).To(ContainSubstring(key + ` = "` + v.Default + `"`))
 		}
-		Expect(render(component("tools"), "mise.toml", nil)).To(ContainSubstring(`go = "` + foundation.DefaultGo + `"`))
 	})
 
 	It("lints protobuf with buf only when the repository says it has some", func() {
@@ -78,6 +82,7 @@ var _ = Describe("the steading foundation", Label("unit"), func() {
 		withProto := render(checks, "hk.pkl", gkf.Vars{"proto": "true"})
 		Expect(withProto).To(ContainSubstring(`["buf-lint"] = Builtins.buf_lint`))
 		Expect(withProto).To(ContainSubstring(`"go-vet", "buf-lint", "rumdl"`))
+		Expect(withProto).To(ContainSubstring("...repo.steps"))
 	})
 
 	It("names branches after the required project var", func() {
@@ -100,10 +105,12 @@ var _ = Describe("the steading foundation", Label("unit"), func() {
 		}
 	})
 
-	It("adopts into a repository without touching its own AGENTS.md sections, and settles", func(ctx SpecContext) {
+	It("adopts into a repository without touching what the repository owns, and settles", func(ctx SpecContext) {
 		dir := GinkgoT().TempDir()
 		own := []byte("# Demo\n\n## Project notes\n\nOur own notes.\n")
 		Expect(os.WriteFile(filepath.Join(dir, "AGENTS.md"), own, 0o644)).To(Succeed())
+		miseToml := []byte("[tools]\njq = \"1.7.1\"\n")
+		Expect(os.WriteFile(filepath.Join(dir, "mise.toml"), miseToml, 0o644)).To(Succeed())
 
 		var stdout, stderr bytes.Buffer
 		run := func(args ...string) int {
@@ -112,13 +119,26 @@ var _ = Describe("the steading foundation", Label("unit"), func() {
 			return gk.Run(context.Context(ctx), foundation.Steading(), append(args, "-C", dir, "-o", "json"), nil, &stdout, &stderr)
 		}
 		Expect(run("init", "--var", "project=demo")).To(Equal(gk.ExitOK), stderr.String())
+
+		after := []byte("\n## More notes\n\nAfter the section.\n")
+		agents := filepath.Join(dir, "AGENTS.md")
+		data, err := os.ReadFile(agents)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(os.WriteFile(agents, append(data, after...), 0o644)).To(Succeed())
+
 		Expect(run("apply")).To(Equal(gk.ExitOK), stderr.String())
 		Expect(stdout.String()).To(BeEmpty(), "a second apply changes nothing")
 		Expect(run("check")).To(Equal(gk.ExitOK), stdout.String())
 
-		data, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+		data, err = os.ReadFile(agents)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(bytes.HasPrefix(data, own)).To(BeTrue(), "the repository's own text is byte-identical")
-		Expect(string(data)).To(ContainSubstring("<!-- gk:begin agents -->"))
+		before, rest, found := bytes.Cut(data, []byte("<!-- gk:begin agents -->\n"))
+		Expect(found).To(BeTrue())
+		Expect(before).To(Equal(own))
+		_, tail, found := bytes.Cut(rest, []byte("<!-- gk:end agents -->\n"))
+		Expect(found).To(BeTrue())
+		Expect(tail).To(Equal(after))
+
+		Expect(os.ReadFile(filepath.Join(dir, "mise.toml"))).To(Equal(miseToml), "the tool pins go in .mise/config.toml")
 	})
 })

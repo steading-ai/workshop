@@ -26,13 +26,17 @@ func proxyDir() string {
 	return filepath.Join(home, ".cache", "steading", "goproxy")
 }
 
-// The acceptance spec of WR14: a disposable repository adopts the
-// foundation with the built gk, gains a trivial Go module that takes
-// devtool from Workshop's latest release in the file proxy, and then
-// passes gk check and hk check --all, with the tools mise installs.
+// The acceptance spec of WR14: a disposable repository with its own
+// mise.toml and AGENTS.md adopts the foundation with the built gk, gains a
+// trivial Go module and an hk step of its own, and then passes gk check and
+// hk check --all, with the tools mise installs. The module takes devtool
+// from the latest Workshop release in the file proxy, so the rendered files
+// are checked against released devtool, not this working tree's.
 var _ = Describe("adopting the steading foundation", Ordered, Label("integration"), func() {
 	var repo, gkBin string
 	own := []byte("# Demo\n\n## Project notes\n\nOur own notes, which gk never touches.\n")
+	after := []byte("\n## More notes\n\nText after the managed section.\n")
+	miseToml := []byte("[env]\nDEMO = \"1\"\n\n[tools]\n")
 
 	run := func(ctx context.Context, name string, args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, name, args...)
@@ -52,6 +56,10 @@ var _ = Describe("adopting the steading foundation", Ordered, Label("integration
 	}
 
 	BeforeAll(func(ctx SpecContext) {
+		list := filepath.Join(proxyDir(), "github.com", "steading-ai", "workshop", "@v", "list")
+		_, err := os.Stat(list)
+		Expect(err).NotTo(HaveOccurred(), "the spec needs a Workshop release in the file proxy: run go tool devtool release-local (docs/consuming.md)")
+
 		gkBin = filepath.Join(GinkgoT().TempDir(), "gk")
 		build := exec.CommandContext(ctx, "go", "build", "-o", gkBin, "./cmd/gk")
 		out, err := build.CombinedOutput()
@@ -61,9 +69,21 @@ var _ = Describe("adopting the steading foundation", Ordered, Label("integration
 		out2, err := run(ctx, "git", "init", "--quiet")
 		Expect(err).NotTo(HaveOccurred(), out2)
 		Expect(os.WriteFile(filepath.Join(repo, "AGENTS.md"), own, 0o644)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(repo, "mise.toml"), miseToml, 0o644)).To(Succeed())
 
 		out2, err = run(ctx, gkBin, "init", "--var", "project=demo", "-o", "text")
 		Expect(err).NotTo(HaveOccurred(), out2)
+
+		agents := filepath.Join(repo, "AGENTS.md")
+		data, err := os.ReadFile(agents)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(os.WriteFile(agents, append(data, after...), 0o644)).To(Succeed())
+		steps := filepath.Join(repo, "hk.steps.pkl")
+		data, err = os.ReadFile(steps)
+		Expect(err).NotTo(HaveOccurred())
+		data = bytes.Replace(data, []byte("steps: Mapping<String, Config.Step | Config.Group> = new {}"),
+			[]byte("steps: Mapping<String, Config.Step | Config.Group> = new {\n    [\"repo-step\"] { check = \"echo repo-step\" }\n}"), 1)
+		Expect(os.WriteFile(steps, data, 0o644)).To(Succeed())
 
 		Expect(os.WriteFile(filepath.Join(repo, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644)).To(Succeed())
 		for _, args := range [][]string{
@@ -83,7 +103,7 @@ var _ = Describe("adopting the steading foundation", Ordered, Label("integration
 	It("passes hk check --all", func(ctx SpecContext) {
 		out, err := run(ctx, "mise", "x", "--", "hk", "check", "--all")
 		Expect(err).NotTo(HaveOccurred(), out)
-		for _, step := range []string{"golangci-lint", "go-vet", "rumdl", "check-generated"} {
+		for _, step := range []string{"golangci-lint", "go-vet", "rumdl", "check-generated", "repo-step"} {
 			Expect(out).To(ContainSubstring("✔ "+step), "hk ran %s", step)
 		}
 	}, NodeTimeout(10*60e9))
@@ -97,11 +117,16 @@ var _ = Describe("adopting the steading foundation", Ordered, Label("integration
 		Expect(strings.TrimSpace(out)).To(Equal("no changes"))
 	})
 
-	It("leaves the repository's own AGENTS.md section byte-identical", func() {
+	It("leaves the repository's own text byte-identical", func() {
 		data, err := os.ReadFile(filepath.Join(repo, "AGENTS.md"))
 		Expect(err).NotTo(HaveOccurred())
-		before, _, found := bytes.Cut(data, []byte("<!-- gk:begin agents -->"))
+		before, rest, found := bytes.Cut(data, []byte("<!-- gk:begin agents -->\n"))
 		Expect(found).To(BeTrue())
 		Expect(before).To(Equal(own))
+		_, tail, found := bytes.Cut(rest, []byte("<!-- gk:end agents -->\n"))
+		Expect(found).To(BeTrue())
+		Expect(tail).To(Equal(after))
+
+		Expect(os.ReadFile(filepath.Join(repo, "mise.toml"))).To(Equal(miseToml))
 	})
 })

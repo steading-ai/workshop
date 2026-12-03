@@ -1,8 +1,7 @@
-# Managed by the steading foundation. One paragraph is one line: renderers
-# soft-wrap prose to the reader's viewport, so a hard-wrapped paragraph
-# renders as ragged short lines and makes every edit to it a noisy diff.
-# MD013 with an unlimited length and normalizing reflow reports a paragraph
-# split across lines, and `rumdl check --fix` (hk fix) joins it.
+# Scaffolded by the steading foundation; this file is the repository's now.
+# MD013 with an unlimited length and normalizing reflow keeps one paragraph
+# on one line, and `rumdl check --fix` (hk fix) joins a split one. Add
+# [global] exclude for files the repository doesn't own.
 
 [global]
 enable = ["MD013"]
