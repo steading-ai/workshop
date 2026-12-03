@@ -36,8 +36,8 @@ const protocolVersionHeader = "Mcp-Protocol-Version"
 // isn't a JSON-RPC request or notification of a served method, or that
 // lacks the protocol version header without being initialize.
 //
-// Each POST is its own session, so the log records the client's name only
-// for an initialize request; a tool call over HTTP logs no client.
+// Each POST is its own session, which keeps no client name, so over HTTP
+// the log records no client.
 func (s *Server) Handler() http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s.mcp }, &mcp.StreamableHTTPOptions{
 		Stateless:    true,

@@ -64,7 +64,9 @@ func Add(t mcpserver.Tool) Option {
 }
 
 // WithLog records the cause of each failed call, never its arguments,
-// result or idempotency key; without it causes are discarded.
+// result or idempotency key; without it causes are discarded. A cause is
+// the backend's or transport's own error text, so a backend that puts
+// request values in its errors puts them in this log.
 func WithLog(l *slog.Logger) Option {
 	return func(b *builder) { b.log = l }
 }
