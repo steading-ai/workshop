@@ -3,7 +3,7 @@ module github.com/steading-ai/workshop
 go 1.27.4
 
 require (
-	github.com/onsi/ginkgo/v2 v2.34.0
+	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 )
 
@@ -22,4 +22,8 @@ require (
 	golang.org/x/tools v0.45.0 // indirect
 )
 
-tool github.com/onsi/ginkgo/v2/ginkgo
+tool (
+	github.com/onsi/ginkgo/v2
+	github.com/onsi/ginkgo/v2/ginkgo
+	github.com/onsi/gomega
+)

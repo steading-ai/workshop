@@ -1,12 +1,12 @@
 # Tool versions for Workshop. Every tool installs through mise alone.
-min_version = "2026.10.17"
+min_version = "2026.11.14"
 
 [tools]
 go = "1.27.4"
 buf = "1.75.0"
 golangci-lint = "2.15.0"
-hk = "2.14.0"
-# rumdl 0.3.6 and later publish GitHub release attestations whose signer is
-# GitHub itself rather than the release workflow, which the aqua backend
-# refuses as a signer mismatch. 0.3.5 is the newest release that verifies.
-rumdl = "0.3.5"
+hk = "2.15.0"
+# rumdl comes from its GitHub releases rather than the aqua registry: aqua
+# expects the release workflow to sign the attestations, but rumdl's are
+# signed by GitHub's release identity, which the github backend verifies.
+"github:rvben/rumdl" = "0.3.10"
