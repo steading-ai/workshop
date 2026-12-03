@@ -114,8 +114,8 @@ func (p *Printer) Write(data []byte) error {
 
 // PrintMinted prints msg as Print does, and returns the idempotency key a
 // runtime minted for the call under field: in JSON mode as a member of the
-// object, unless msg has a field of that name, and in text mode as a
-// field: key line on stderr. With --quiet it writes only the stderr line.
+// object, unless msg sets a field of that name itself, and in text mode as
+// a field: key line on stderr. With --quiet it writes only the stderr line.
 func (p *Printer) PrintMinted(msg proto.Message, field, key string) error {
 	if p.mode == Text || p.quiet {
 		if err := p.Print(msg); err != nil {
@@ -128,7 +128,8 @@ func (p *Printer) PrintMinted(msg proto.Message, field, key string) error {
 	if err != nil {
 		return err
 	}
-	if msg.ProtoReflect().Descriptor().Fields().ByName(protoreflect.Name(field)) == nil {
+	r := msg.ProtoReflect()
+	if fd := r.Descriptor().Fields().ByName(protoreflect.Name(field)); fd == nil || !r.Has(fd) {
 		member, err := json.Marshal(map[string]string{field: key})
 		if err != nil {
 			return err

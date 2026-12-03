@@ -14,17 +14,23 @@
 //  4. Deps.RequestHook, which sets fixed values on the decoded request,
 //     such as a project a root flag names.
 //
-// A request with an empty request_id gets a key from Deps.KeyMinter, which
+// A field given as null counts as not given. After the hook, a request with
+// an empty request_id gets a key from Deps.KeyMinter, which
 // the command prints with its result and, when the call fails, adds to the
 // JSON error, so the caller can retry with --request-id
 // (docs/adr/0002-api-conventions.md). An update request with no
-// update_mask gets one naming the fields the resource was given. --schema
-// prints the request's JSON Schema and sends nothing.
+// update_mask gets one naming the fields of the resource the command line
+// or the hook gave. --schema prints the request's JSON Schema and sends
+// nothing.
+//
+// A mistake in the command line ends the command with status 2 before
+// anything is sent; a hook's error, or failing to read --file, with
+// status 1.
 //
 // A server-streaming method prints each message as one JSON line, in
-// either output mode, until the stream ends or the command is
-// interrupted, which ends it with status 0. Client- and bidi-streaming
-// methods get no command.
+// either output mode, until the stream ends or the command is interrupted
+// by SIGINT or by the end of its context, which end it with status 0.
+// Client- and bidi-streaming methods get no command.
 package surfacecli
 
 import (
@@ -34,11 +40,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"os/signal"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
@@ -52,6 +60,9 @@ import (
 	"github.com/steading-ai/workshop/surface/internal/request"
 )
 
+// interrupts are the signals that end a stream with status 0.
+var interrupts = []os.Signal{os.Interrupt}
+
 // Reserved names the root flags a generated command may not define, and
 // the flags every generated command adds itself.
 var Reserved = []string{"output", "quiet", "address", "token", "file", "schema", "help"}
@@ -63,9 +74,10 @@ type Deps struct {
 	// KeyMinter mints an idempotency key; request.Mint, a UUIDv4, when
 	// nil.
 	KeyMinter func() string
-	// RequestHook, when set, runs before each send with the decoded
-	// request, for values the root command supplies. Its error fails the
-	// command.
+	// RequestHook, when set, runs with the request decoded from the
+	// command line, for values the root command supplies, before the
+	// runtime mints a key or derives a mask. Its error fails the command
+	// with status 1 before anything is sent.
 	RequestHook func(cmd *cobra.Command, m surface.Method, req proto.Message) error
 }
 
@@ -139,10 +151,41 @@ func Build(tables []surface.Table, deps Deps, opts ...Option) (*cobra.Command, e
 			errs = append(errs, fmt.Errorf("surfacecli: Replace names %q, which no method claims", path))
 		}
 	}
+	paths := make([]string, 0, len(claimed))
+	for p := range claimed {
+		paths = append(paths, p)
+	}
+	slices.Sort(paths)
+	for _, p := range paths {
+		for _, q := range paths {
+			if strings.HasPrefix(q, p+" ") {
+				errs = append(errs, fmt.Errorf("surfacecli: %q is a command of %s and a group holding %q", p, claimed[p], q))
+			}
+		}
+	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	hideEmpty(root)
 	return root, nil
+}
+
+// hideEmpty hides each group whose commands are all hidden, such as the
+// group of an alternative path, and reports whether c is hidden.
+func hideEmpty(c *cobra.Command) bool {
+	if !c.HasSubCommands() {
+		return c.Hidden
+	}
+	hidden := true
+	for _, sub := range c.Commands() {
+		if !hideEmpty(sub) {
+			hidden = false
+		}
+	}
+	if hidden && c.HasParent() {
+		c.Hidden = true
+	}
+	return c.Hidden
 }
 
 // group returns the command at words under root, making the groups that
@@ -174,6 +217,8 @@ type invocation struct {
 
 	req    proto.Message
 	minted string
+	// err fails the run with status 1; the command line itself was right.
+	err error
 }
 
 // value is a flag's value, kept as given.
@@ -208,7 +253,7 @@ func (b *builder) command(t surface.Table, m surface.Method, name string) (*cobr
 		switch {
 		case f.Type == surface.FlagBool && !f.Repeated:
 			fl.Bool(f.Name, false, usage)
-		case f.Repeated:
+		case f.Repeated || f.Type == surface.FlagFieldMask:
 			fl.StringArrayVar(&v.list, f.Name, nil, usage+" (repeatable)")
 		default:
 			fl.StringVar(&v.single, f.Name, "", usage)
@@ -227,10 +272,8 @@ func (b *builder) command(t surface.Table, m surface.Method, name string) (*cobr
 		if inv.schema {
 			return p.Write(schema)
 		}
-		if h := b.deps.RequestHook; h != nil {
-			if err := h(cmd, m, inv.req); err != nil {
-				return cli.Minted(err, inv.minted)
-			}
+		if inv.err != nil {
+			return inv.err
 		}
 		client := b.deps.Caller(m.Procedure)
 		if m.Stream == surface.ServerStream {
@@ -261,7 +304,7 @@ func hint(f surface.Flag) string {
 	case surface.FlagDuration:
 		h = "a duration such as 1.5s"
 	case surface.FlagFieldMask:
-		h = "comma-separated field paths"
+		h = "field paths, comma-separated"
 	case surface.FlagBytes:
 		h = "base64"
 	}
@@ -287,7 +330,8 @@ func (b *builder) build(cmd *cobra.Command, m surface.Method, inv *invocation, a
 	if inv.file != "" {
 		data, err := read(cmd, inv.file)
 		if err != nil {
-			return err
+			inv.err = err
+			return nil
 		}
 		if err := json.Unmarshal(data, &obj); err != nil || obj == nil {
 			return fmt.Errorf("--file %s isn't a JSON object", inv.file)
@@ -301,11 +345,6 @@ func (b *builder) build(cmd *cobra.Command, m surface.Method, inv *invocation, a
 		}
 		obj[m.Positionals[i]] = raw
 	}
-	for _, p := range m.Positionals {
-		if _, ok := obj[p]; !ok {
-			return fmt.Errorf("%s needs the argument %s, or --file giving it", cmd.CommandPath(), p)
-		}
-	}
 	for _, v := range inv.values {
 		f := cmd.Flags().Lookup(v.flag.Name)
 		if !f.Changed {
@@ -317,11 +356,6 @@ func (b *builder) build(cmd *cobra.Command, m surface.Method, inv *invocation, a
 		}
 		obj[v.flag.Field] = raw
 	}
-	for _, f := range m.Flags {
-		if _, ok := obj[f.Field]; f.Required && !ok {
-			return fmt.Errorf("%s needs --%s, or --file giving %s", cmd.CommandPath(), f.Name, f.Field)
-		}
-	}
 	data, err := json.Marshal(obj)
 	if err != nil {
 		return err
@@ -330,28 +364,80 @@ func (b *builder) build(cmd *cobra.Command, m surface.Method, inv *invocation, a
 	if err := codec.Unmarshal(data, req); err != nil {
 		return err
 	}
+	for _, p := range m.Positionals {
+		if !given(obj, p) {
+			return fmt.Errorf("%s needs the argument %s, or --file giving it", cmd.CommandPath(), p)
+		}
+	}
+	for _, f := range m.Flags {
+		if f.Required && !given(obj, f.Field) {
+			return fmt.Errorf("%s needs --%s, or --file giving %s", cmd.CommandPath(), f.Name, f.Field)
+		}
+	}
+	inv.req = req
 	r := req.ProtoReflect()
+	if h := b.deps.RequestHook; h != nil {
+		if err := h(cmd, m, req); err != nil {
+			inv.err = err
+			return nil
+		}
+	}
 	if m.RequestIDField != "" {
 		inv.minted = request.SetKey(r, m.RequestIDField, b.deps.KeyMinter)
 	}
 	if um := m.UpdateMask; um != nil {
-		if err := request.DeriveMask(r, data, um); err != nil {
+		if err := request.DeriveMask(r, withHooked(obj, r, um), um); err != nil {
+			if ce, ok := errors.AsType[*connect.Error](err); ok {
+				return errors.New(ce.Message())
+			}
 			return err
 		}
 	}
-	inv.req = req
 	return nil
+}
+
+// given reports whether the command line gave field a value other than
+// null.
+func given(obj map[string]json.RawMessage, field string) bool {
+	raw, ok := obj[field]
+	return ok && string(raw) != "null"
+}
+
+// withHooked returns the request as given, as a JSON object, with the
+// fields of the resource the hook set added, so the derived mask names
+// them too.
+func withHooked(obj map[string]json.RawMessage, r protoreflect.Message, um *surface.UpdateMask) []byte {
+	resource := map[string]json.RawMessage{}
+	if raw, ok := obj[um.Resource]; ok {
+		if err := json.Unmarshal(raw, &resource); err != nil {
+			data, _ := json.Marshal(obj)
+			return data
+		}
+	}
+	if fd := r.Descriptor().Fields().ByName(protoreflect.Name(um.Resource)); fd != nil && r.Has(fd) {
+		r.Get(fd).Message().Range(func(f protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+			if _, ok := resource[string(f.Name())]; !ok {
+				resource[string(f.Name())] = json.RawMessage("true")
+			}
+			return true
+		})
+	}
+	out := make(map[string]json.RawMessage, len(obj))
+	for k, v := range obj {
+		out[k] = v
+	}
+	if len(resource) > 0 {
+		out[um.Resource], _ = json.Marshal(resource)
+	}
+	data, _ := json.Marshal(out)
+	return data
 }
 
 func read(cmd *cobra.Command, path string) ([]byte, error) {
 	if path == "-" {
 		return io.ReadAll(cmd.InOrStdin())
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("--file: %w", err)
-	}
-	return data, nil
+	return os.ReadFile(path)
 }
 
 // scalar returns a positional argument as the JSON value its field takes.
@@ -365,28 +451,69 @@ func scalar(fd protoreflect.FieldDescriptor, arg string) (json.RawMessage, error
 		return json.Marshal(b)
 	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind,
 		protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
-		if _, err := strconv.ParseInt(arg, 10, 64); err != nil {
-			return nil, fmt.Errorf("%q isn't an integer", arg)
-		}
-		return json.RawMessage(arg), nil
+		return integer(arg)
 	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind, protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
-		if _, err := strconv.ParseUint(arg, 10, 64); err != nil {
-			return nil, fmt.Errorf("%q isn't a non-negative integer", arg)
-		}
-		return json.RawMessage(arg), nil
+		return unsigned(arg)
 	case protoreflect.FloatKind, protoreflect.DoubleKind:
-		if _, err := strconv.ParseFloat(arg, 64); err != nil {
-			return nil, fmt.Errorf("%q isn't a number", arg)
-		}
-		return json.RawMessage(arg), nil
+		return float(arg)
 	}
 	return json.Marshal(arg)
+}
+
+// maxSafe is the largest integer a JSON number carries exactly; larger
+// ones are sent as strings, which the codec takes for 64-bit fields.
+const maxSafe = 1<<53 - 1
+
+func integer(s string) (json.RawMessage, error) {
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("%q isn't an integer", s)
+	}
+	if n > maxSafe || n < -maxSafe {
+		return json.Marshal(strconv.FormatInt(n, 10))
+	}
+	return json.Marshal(n)
+}
+
+func unsigned(s string) (json.RawMessage, error) {
+	n, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("%q isn't a non-negative integer", s)
+	}
+	if n > maxSafe {
+		return json.Marshal(strconv.FormatUint(n, 10))
+	}
+	return json.Marshal(n)
+}
+
+func float(s string) (json.RawMessage, error) {
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return nil, fmt.Errorf("%q isn't a finite number", s)
+	}
+	return json.Marshal(f)
 }
 
 // flagJSON returns a flag's value as the JSON value its field takes.
 func flagJSON(v *value, f *pflag.Flag) (json.RawMessage, error) {
 	if v.flag.Type == surface.FlagBool && !v.flag.Repeated {
 		return json.RawMessage(f.Value.String()), nil
+	}
+	if v.flag.Type == surface.FlagFieldMask {
+		// Each value holds paths separated by commas, and a repeated
+		// flag's values add up to one list.
+		var paths []string
+		for _, s := range append([]string{v.single}, v.list...) {
+			for p := range strings.SplitSeq(s, ",") {
+				if p = strings.TrimSpace(p); p != "" {
+					paths = append(paths, p)
+				}
+			}
+		}
+		if paths == nil {
+			paths = []string{}
+		}
+		return json.Marshal(paths)
 	}
 	if !v.flag.Repeated {
 		return one(v.flag, v.single)
@@ -411,20 +538,11 @@ func one(f surface.Flag, s string) (json.RawMessage, error) {
 		}
 		return json.Marshal(b)
 	case surface.FlagInt:
-		if _, err := strconv.ParseInt(s, 10, 64); err != nil {
-			return nil, fmt.Errorf("%q isn't an integer", s)
-		}
-		return json.RawMessage(s), nil
+		return integer(s)
 	case surface.FlagUint:
-		if _, err := strconv.ParseUint(s, 10, 64); err != nil {
-			return nil, fmt.Errorf("%q isn't a non-negative integer", s)
-		}
-		return json.RawMessage(s), nil
+		return unsigned(s)
 	case surface.FlagFloat:
-		if _, err := strconv.ParseFloat(s, 64); err != nil {
-			return nil, fmt.Errorf("%q isn't a number", s)
-		}
-		return json.RawMessage(s), nil
+		return float(s)
 	case surface.FlagEnum:
 		if !slices.Contains(f.Enum, s) {
 			return nil, fmt.Errorf("%q isn't one of %s", s, strings.Join(f.Enum, ", "))
@@ -439,14 +557,34 @@ func one(f surface.Flag, s string) (json.RawMessage, error) {
 }
 
 // stream prints each message of a server stream as a JSON line until the
-// stream ends, or until the command is interrupted, which ends it with
-// status 0.
+// stream ends, or until the command is interrupted by a signal or by its
+// context being canceled, which ends it with status 0. A context that
+// reaches its deadline fails the command.
 func stream(cmd *cobra.Command, p *cli.Printer, client *connect.Client, m surface.Method, inv *invocation) error {
-	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
-	defer stop()
+	parent := cmd.Context()
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	var signalled atomic.Bool
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, interrupts...)
+	defer signal.Stop(sig)
+	go func() {
+		select {
+		case <-sig:
+			signalled.Store(true)
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	interrupted := func(err error) error {
+		if signalled.Load() || errors.Is(parent.Err(), context.Canceled) {
+			return nil
+		}
+		return err
+	}
 	s, err := client.CallServerStream(ctx, request.Spec(m), inv.req)
 	if err != nil {
-		return interrupted(ctx, cli.Minted(err, inv.minted))
+		return interrupted(cli.Minted(err, inv.minted))
 	}
 	defer func() { _ = s.Close() }()
 	for {
@@ -456,19 +594,10 @@ func stream(cmd *cobra.Command, p *cli.Printer, client *connect.Client, m surfac
 			return nil
 		}
 		if err != nil {
-			return interrupted(ctx, cli.Minted(err, inv.minted))
+			return interrupted(cli.Minted(err, inv.minted))
 		}
 		if err := p.PrintLine(res); err != nil {
 			return err
 		}
 	}
-}
-
-// interrupted returns nil when ctx ended, since an interrupt is how a
-// caller stops a stream, and err otherwise.
-func interrupted(ctx context.Context, err error) error {
-	if ctx.Err() != nil {
-		return nil
-	}
-	return err
 }

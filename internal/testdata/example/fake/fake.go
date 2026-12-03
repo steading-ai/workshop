@@ -28,9 +28,9 @@ type Service struct {
 	WatchErr error
 	// DeleteErr, when set, is DeleteThing's error.
 	DeleteErr error
-	// CreateErr, when set, is CreateThing's error; the request is still
-	// recorded.
-	CreateErr error
+	// CreateErr and UpdateErr, when set, are CreateThing's and
+	// UpdateThing's errors; the request is still recorded.
+	CreateErr, UpdateErr error
 
 	mu   sync.Mutex
 	last map[string]proto.Message
@@ -92,6 +92,9 @@ func (s *Service) Client() *connect.Client {
 			return &examplev1.CreateThingResponse{Thing: t}, nil
 		}),
 		unary("ThingService", "UpdateThing", func() proto.Message { return new(examplev1.UpdateThingRequest) }, func(in proto.Message) (proto.Message, error) {
+			if s.UpdateErr != nil {
+				return nil, s.UpdateErr
+			}
 			return &examplev1.UpdateThingResponse{Thing: in.(*examplev1.UpdateThingRequest).GetThing()}, nil
 		}),
 		unary("ThingService", "DeleteThing", func() proto.Message { return new(examplev1.DeleteThingRequest) }, func(proto.Message) (proto.Message, error) {

@@ -322,6 +322,15 @@ var _ = Describe("Printing what a runtime adds", Label("unit"), func() {
 		r = one(func(p *cli.Printer) error { return p.PrintMinted(&examplev1.DeleteThingResponse{}, "request_id", "k1") })
 		Expect(r.stdout).To(Equal(`{"request_id":"k1"}` + "\n"))
 
+		// A response with a request_id field that leaves it empty still
+		// carries the key; one that sets it isn't given a second.
+		r = one(func(p *cli.Printer) error { return p.PrintMinted(&examplev1.CreateThingRequest{}, "request_id", "k1") })
+		Expect(r.stdout).To(Equal(`{"request_id":"k1"}` + "\n"))
+		r = one(func(p *cli.Printer) error {
+			return p.PrintMinted(&examplev1.CreateThingRequest{RequestId: "echoed"}, "request_id", "k1")
+		})
+		Expect(r.stdout).To(Equal(`{"request_id":"echoed"}` + "\n"))
+
 		r = one(func(p *cli.Printer) error { return p.PrintMinted(thing, "request_id", "k1") }, "-o", "text")
 		Expect(r.stdout).To(ContainSubstring("thing_id"))
 		Expect(r.stdout).NotTo(ContainSubstring("k1"))

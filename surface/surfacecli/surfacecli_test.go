@@ -5,10 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	. "github.com/onsi/ginkgo/v2"
@@ -138,6 +141,30 @@ var _ = Describe("Build", Label("unit"), func() {
 		}
 	})
 
+	It("ends a stream with status 0 on the interrupt signal", func(ctx SpecContext) {
+		// Ginkgo handles SIGINT itself, and SIGUSR1 for progress reports, so the spec stands SIGUSR2 in for it.
+		DeferCleanup(surfacecli.SetInterrupts(syscall.SIGUSR2))
+		svc.Watch, svc.WatchHold = 3, true
+		var out, errb syncBuffer
+		done := make(chan int, 1)
+		go func() {
+			done <- cli.Run(tree(), []string{"thing", "watch", "t1"}, strings.NewReader(""), &out, &errb, cli.WithContext(ctx))
+		}()
+		Eventually(func() int { return strings.Count(out.String(), "\n") }).Should(Equal(3))
+		Expect(syscall.Kill(os.Getpid(), syscall.SIGUSR2)).To(Succeed())
+		Eventually(done).Should(Receive(Equal(cli.ExitOK)))
+		Expect(errb.String()).To(BeEmpty())
+	})
+
+	It("fails a stream whose context reaches its deadline", func(ctx SpecContext) {
+		svc.Watch, svc.WatchHold = 1, true
+		deadline, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+		defer cancel()
+		r := run(deadline, "thing", "watch", "t1")
+		Expect(r.code).To(Equal(cli.ExitFailure))
+		Expect(object(r.stderr)).To(HaveKeyWithValue("code", "deadline_exceeded"))
+	})
+
 	It("fails a stream that ends with an error", func(ctx SpecContext) {
 		svc.Watch, svc.WatchErr = 1, fake.NotFound()
 		r := run(ctx, "thing", "watch", "t1")
@@ -203,6 +230,54 @@ var _ = Describe("Build", Label("unit"), func() {
 		Expect(got.GetUpdateMask().GetPaths()).To(Equal([]string{"title"}))
 	})
 
+	It("sends --update-mask as its list of paths, comma-separated or repeated", func(ctx SpecContext) {
+		for _, args := range [][]string{
+			{"--update-mask", "title, size"},
+			{"--update-mask", "title", "--update-mask", "size"},
+		} {
+			r := run(ctx, append([]string{"thing", "update", "t1", "--thing", `{"title":"a","size":2,"labels":["x"]}`}, args...)...)
+			Expect(r.code).To(Equal(cli.ExitOK), r.stderr)
+			Expect(svc.Last("UpdateThing").(*examplev1.UpdateThingRequest).GetUpdateMask().GetPaths()).To(Equal([]string{"title", "size"}))
+		}
+	})
+
+	It("adds the resource fields the request hook sets to the derived mask, and mints no key when the hook set one", func(ctx SpecContext) {
+		deps.RequestHook = func(_ *cobra.Command, _ surface.Method, req proto.Message) error {
+			u := req.(*examplev1.UpdateThingRequest)
+			u.Thing.Labels = []string{"team"}
+			u.RequestId = "k-hook"
+			return nil
+		}
+		svc.UpdateErr = connect.NewError(connect.CodeUnavailable, "try again")
+		r := run(ctx, "thing", "update", "t1", "--thing", `{"title":"a"}`)
+		Expect(r.code).To(Equal(cli.ExitFailure))
+		Expect(object(r.stderr)).NotTo(HaveKey("request_id"), "the hook's key is the caller's, not a minted one")
+		got := svc.Last("UpdateThing").(*examplev1.UpdateThingRequest)
+		Expect(got.GetUpdateMask().GetPaths()).To(Equal([]string{"labels", "title"}))
+		Expect(got.GetRequestId()).To(Equal("k-hook"))
+	})
+
+	It("reads numbers as they parse, sending a 64-bit value JSON can't hold exactly as a string", func(ctx SpecContext) {
+		r := run(ctx, "things", "list", "--page-size", "+05")
+		Expect(r.code).To(Equal(cli.ExitOK), r.stderr)
+		Expect(svc.Last("ListThings").(*examplev1.ListThingsRequest).GetPageSize()).To(BeEquivalentTo(5))
+		r = run(ctx, "things", "list", "--page-size", "9007199254740993")
+		Expect(r.code).To(Equal(cli.ExitUsage), "out of range for an int32")
+	})
+
+	It("fails with status 1 when --file can't be read from stdin", func(ctx SpecContext) {
+		var out, errb bytes.Buffer
+		code := cli.Run(tree(), []string{"thing", "get", "--file", "-"}, iotest(errors.New("disk on fire")), &out, &errb, cli.WithContext(ctx))
+		Expect(code).To(Equal(cli.ExitFailure))
+		Expect(svc.Last("GetThing")).To(BeNil())
+	})
+
+	It("says why a derived mask is refused once, without repeating its code", func(ctx SpecContext) {
+		r := run(ctx, "thing", "update", "t1", "--thing", "{}")
+		Expect(r.code).To(Equal(cli.ExitUsage))
+		Expect(object(r.stderr)["message"]).To(HavePrefix("thing names no field to change"))
+	})
+
 	It("takes the whole request from stdin, with positionals --file supplies", func(ctx SpecContext) {
 		stdin = `{"thing_id":"t7"}`
 		r := run(ctx, "thing", "get", "--file", "-")
@@ -229,6 +304,43 @@ var _ = Describe("Build", Label("unit"), func() {
 		Entry("a field the request doesn't have", "thing", "create", "--thing", `{"colour":"red"}`),
 		Entry("a --file that isn't an object", "thing", "get", "--file", "-", "t1"),
 	)
+
+	It("counts a null in --file as not given, and reports a key the request doesn't have by name", func(ctx SpecContext) {
+		stdin = `{"thing_id":null}`
+		r := run(ctx, "thing", "get", "--file", "-")
+		Expect(r.code).To(Equal(cli.ExitUsage))
+		Expect(r.stderr).To(ContainSubstring("needs the argument thing_id"))
+		stdin = `{"thingId":"t1"}`
+		r = run(ctx, "thing", "get", "--file", "-")
+		Expect(r.code).To(Equal(cli.ExitUsage))
+		Expect(r.stderr).To(ContainSubstring("thingId"))
+		Expect(svc.Last("GetThing")).To(BeNil())
+	})
+
+	It("refuses a path that is both a command and a group, and hides a group holding only alternative paths", func() {
+		t := examplev1.ThingServiceSurface
+		t.Methods = append([]surface.Method(nil), t.Methods...)
+		for i, m := range t.Methods {
+			if m.Name == "ListThings" {
+				m.Commands = []string{"things list", "stuff ls"}
+				t.Methods[i] = m
+			}
+		}
+		root, err := surfacecli.Build([]surface.Table{t}, deps)
+		Expect(err).NotTo(HaveOccurred())
+		stuff, _, err := root.Find([]string{"stuff"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(stuff.Hidden).To(BeTrue())
+
+		for i, m := range t.Methods {
+			if m.Name == "GetThing" {
+				m.Commands = []string{"thing"}
+				t.Methods[i] = m
+			}
+		}
+		_, err = surfacecli.Build([]surface.Table{t}, deps)
+		Expect(err).To(MatchError(ContainSubstring(`"thing" is a command of /example.v1.ThingService/GetThing and a group`)))
+	})
 
 	It("runs a method under each of its paths, listing only the first in help", func(ctx SpecContext) {
 		r := run(ctx, "things", "ls", "--labels", "a", "--labels", "b,c", "--priority", "p1", "--page-size", "5")
@@ -267,3 +379,10 @@ var _ = Describe("Build", Label("unit"), func() {
 		Expect(r.stderr).NotTo(ContainSubstring("10.0.0.1"))
 	})
 })
+
+// iotest returns a reader that fails with err.
+func iotest(err error) io.Reader { return failing{err} }
+
+type failing struct{ err error }
+
+func (f failing) Read([]byte) (int, error) { return 0, f.err }
