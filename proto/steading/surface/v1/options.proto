@@ -39,8 +39,8 @@ extend google.protobuf.EnumValueOptions {
 // MethodSurface describes one method's CLI command and MCP tool.
 message MethodSurface {
   // The CLI command paths that run the method, such as "build get". The
-  // generator registers a command at each path; with none, it derives one
-  // path from the method name.
+  // generator registers a command at each path; with none, it chooses a
+  // path itself.
   repeated string cli = 1;
 
   // Whether the generator makes the method an MCP tool. Unset follows the
@@ -48,19 +48,20 @@ message MethodSurface {
   McpExposure mcp = 2;
 
   // Whether the method destroys state that can't be recovered. The
-  // generator sets the tool's destructiveHint from it, false unless set,
-  // and the CLI asks for confirmation before running it.
+  // generator sets the MCP tool's destructiveHint from it, false unless
+  // set.
   bool destructive = 3;
 
   // For a server-streaming method exposed as a tool, the most messages one
   // tool call collects before it returns them with the last cursor. The
-  // generator refuses to expose a streaming method as a tool without it.
+  // call may also return sooner, on a time limit the generator sets.
   uint32 stream_bound = 4;
 }
 
 // McpExposure says whether a method becomes an MCP tool.
 enum McpExposure {
-  // Follow the service's mcp_mode.
+  // Follow the service's mcp_mode. A server-streaming method is never a
+  // tool unless marked MCP_EXPOSURE_INCLUDE.
   MCP_EXPOSURE_UNSPECIFIED = 0;
   // The generator makes the method a tool, whatever the service's mode.
   MCP_EXPOSURE_INCLUDE = 1;
@@ -70,8 +71,8 @@ enum McpExposure {
 
 // FieldSurface describes how a request field appears on the surface.
 message FieldSurface {
-  // On a page_size field, the largest page the server returns. The server
-  // clamps to it through a Workshop helper, and the generated CLI and MCP
+  // On a page_size field, the largest page the server returns; 0 declares
+  // no maximum. The server clamps to it through a Workshop helper, and the generated CLI and MCP
   // runtimes tell the caller when a page was clamped.
   int32 max_page_size = 1;
 
@@ -95,7 +96,8 @@ message ServiceSurface {
 enum McpMode {
   // The same as MCP_MODE_ALL.
   MCP_MODE_UNSPECIFIED = 0;
-  // Every method not marked MCP_EXPOSURE_EXCLUDE becomes a tool.
+  // Every unary method not marked MCP_EXPOSURE_EXCLUDE becomes a tool, as
+  // does every streaming method marked MCP_EXPOSURE_INCLUDE.
   MCP_MODE_ALL = 1;
   // Only methods marked MCP_EXPOSURE_INCLUDE become tools.
   MCP_MODE_OPT_IN = 2;

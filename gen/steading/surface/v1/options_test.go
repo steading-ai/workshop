@@ -1,11 +1,15 @@
 package surfacev1_test
 
 import (
+	"os/exec"
+	"path/filepath"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/descriptorpb"
 
 	surfacev1 "github.com/steading-ai/workshop/gen/steading/surface/v1"
 )
@@ -43,15 +47,47 @@ var _ = Describe("steading.surface.v1", Label("unit"), func() {
 		Expect(surfacev1.E_Field.TypeDescriptor().Number()).To(BeEquivalentTo(50802))
 	})
 
-	It("keeps every extension number in 50800-50899 and unique (WR4)", func() {
-		exts := extensions()
+	It("registers this package's extensions", func() {
+		Expect(extensions()).To(HaveLen(4))
+	})
+
+	It("keeps every extension number in the proto module in 50800-50899 and unique (WR4)", func() {
+		// WR4 covers the whole module under proto/, not only the packages
+		// linked into this binary, so the spec reads buf's own build of it.
+		root, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "proto"))
+		Expect(err).NotTo(HaveOccurred())
+		out, err := exec.Command("buf", "build", root, "--exclude-imports", "--output", "-#format=binpb").Output()
+		Expect(err).NotTo(HaveOccurred(), "buf build %s", root)
+		var image descriptorpb.FileDescriptorSet
+		Expect(proto.Unmarshal(out, &image)).To(Succeed())
+
+		type ext struct {
+			name   string
+			number int32
+		}
+		var exts []ext
+		var inMessages func(prefix string, ms []*descriptorpb.DescriptorProto)
+		inMessages = func(prefix string, ms []*descriptorpb.DescriptorProto) {
+			for _, m := range ms {
+				for _, x := range m.GetExtension() {
+					exts = append(exts, ext{prefix + m.GetName() + "." + x.GetName(), x.GetNumber()})
+				}
+				inMessages(prefix+m.GetName()+".", m.GetNestedType())
+			}
+		}
+		for _, f := range image.GetFile() {
+			for _, x := range f.GetExtension() {
+				exts = append(exts, ext{f.GetPackage() + "." + x.GetName(), x.GetNumber()})
+			}
+			inMessages(f.GetPackage()+".", f.GetMessageType())
+		}
 		Expect(exts).NotTo(BeEmpty())
-		seen := map[protoreflect.FieldNumber]protoreflect.FullName{}
+		seen := map[int32]string{}
 		for _, x := range exts {
-			Expect(x.Number()).To(SatisfyAll(BeNumerically(">=", 50800), BeNumerically("<=", 50899)),
-				"%s uses extension number %d", x.FullName(), x.Number())
-			Expect(seen).NotTo(HaveKey(x.Number()), "%s reuses %d", x.FullName(), x.Number())
-			seen[x.Number()] = x.FullName()
+			Expect(x.number).To(SatisfyAll(BeNumerically(">=", 50800), BeNumerically("<=", 50899)),
+				"%s uses extension number %d", x.name, x.number)
+			Expect(seen).NotTo(HaveKey(x.number), "%s reuses %d", x.name, x.number)
+			seen[x.number] = x.name
 		}
 	})
 

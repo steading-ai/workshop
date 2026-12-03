@@ -37,7 +37,8 @@ const (
 type McpExposure int32
 
 const (
-	// Follow the service's mcp_mode.
+	// Follow the service's mcp_mode. A server-streaming method is never a
+	// tool unless marked MCP_EXPOSURE_INCLUDE.
 	McpExposure_MCP_EXPOSURE_UNSPECIFIED McpExposure = 0
 	// The generator makes the method a tool, whatever the service's mode.
 	McpExposure_MCP_EXPOSURE_INCLUDE McpExposure = 1
@@ -92,7 +93,8 @@ type McpMode int32
 const (
 	// The same as MCP_MODE_ALL.
 	McpMode_MCP_MODE_UNSPECIFIED McpMode = 0
-	// Every method not marked MCP_EXPOSURE_EXCLUDE becomes a tool.
+	// Every unary method not marked MCP_EXPOSURE_EXCLUDE becomes a tool, as
+	// does every streaming method marked MCP_EXPOSURE_INCLUDE.
 	McpMode_MCP_MODE_ALL McpMode = 1
 	// Only methods marked MCP_EXPOSURE_INCLUDE become tools.
 	McpMode_MCP_MODE_OPT_IN McpMode = 2
@@ -253,19 +255,19 @@ func (Code) EnumDescriptor() ([]byte, []int) {
 type MethodSurface struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The CLI command paths that run the method, such as "build get". The
-	// generator registers a command at each path; with none, it derives one
-	// path from the method name.
+	// generator registers a command at each path; with none, it chooses a
+	// path itself.
 	Cli []string `protobuf:"bytes,1,rep,name=cli,proto3" json:"cli,omitempty"`
 	// Whether the generator makes the method an MCP tool. Unset follows the
 	// service's mcp_mode.
 	Mcp McpExposure `protobuf:"varint,2,opt,name=mcp,proto3,enum=steading.surface.v1.McpExposure" json:"mcp,omitempty"`
 	// Whether the method destroys state that can't be recovered. The
-	// generator sets the tool's destructiveHint from it, false unless set,
-	// and the CLI asks for confirmation before running it.
+	// generator sets the MCP tool's destructiveHint from it, false unless
+	// set.
 	Destructive bool `protobuf:"varint,3,opt,name=destructive,proto3" json:"destructive,omitempty"`
 	// For a server-streaming method exposed as a tool, the most messages one
 	// tool call collects before it returns them with the last cursor. The
-	// generator refuses to expose a streaming method as a tool without it.
+	// call may also return sooner, on a time limit the generator sets.
 	StreamBound   uint32 `protobuf:"varint,4,opt,name=stream_bound,json=streamBound,proto3" json:"stream_bound,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -332,8 +334,8 @@ func (x *MethodSurface) GetStreamBound() uint32 {
 // FieldSurface describes how a request field appears on the surface.
 type FieldSurface struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// On a page_size field, the largest page the server returns. The server
-	// clamps to it through a Workshop helper, and the generated CLI and MCP
+	// On a page_size field, the largest page the server returns; 0 declares
+	// no maximum. The server clamps to it through a Workshop helper, and the generated CLI and MCP
 	// runtimes tell the caller when a page was clamped.
 	MaxPageSize int32 `protobuf:"varint,1,opt,name=max_page_size,json=maxPageSize,proto3" json:"max_page_size,omitempty"`
 	// The field's position among the CLI command's positional arguments,
