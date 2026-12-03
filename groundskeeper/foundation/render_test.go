@@ -49,6 +49,31 @@ var _ = Describe("Component.Render", Label("unit"), func() {
 		Expect(err.Error()).To(ContainSubstring("width"))
 	})
 
+	It("sees a var referred to through $, even in a branch that doesn't run", func() {
+		c := component(foundationtest.New("acme", "1").Component("editor").
+			Managed("cfg", "{{if true}}ok{{else}}{{$.secret}}{{end}}"))
+
+		_, err := c.Render(c.Entries[0], foundation.Vars{})
+		Expect(err).To(MatchError(foundation.ErrUndeclaredVar))
+		Expect(err.Error()).To(ContainSubstring("secret"))
+	})
+
+	It("refuses a template that invokes an undefined template", func() {
+		c := component(foundationtest.New("acme", "1").Component("editor").
+			Managed("cfg", `{{if false}}{{template "header"}}{{end}}`))
+
+		_, err := c.Render(c.Entries[0], foundation.Vars{})
+		Expect(err).To(MatchError(ContainSubstring(`undefined template header`)))
+	})
+
+	It("follows invoked templates the source defines", func() {
+		c := component(foundationtest.New("acme", "1").Component("editor").
+			Managed("cfg", `{{define "h"}}# {{.title}}{{end}}{{template "h" .}}`).
+			Var(foundation.Var{Name: "title"}))
+
+		Expect(c.Render(c.Entries[0], foundation.Vars{"title": "Acme"})).To(Equal([]byte("# Acme")))
+	})
+
 	It("refuses a declared var missing from vars", func() {
 		c := component(foundationtest.New("acme", "1").Component("editor").
 			Managed("cfg", "{{.indent}}").
@@ -56,6 +81,13 @@ var _ = Describe("Component.Render", Label("unit"), func() {
 
 		_, err := c.Render(c.Entries[0], foundation.Vars{})
 		Expect(err).To(MatchError(ContainSubstring("indent")))
+	})
+})
+
+var _ = Describe("Entry.FileMode", Label("unit"), func() {
+	It("defaults to 0o644 and keeps an explicit mode", func() {
+		Expect(foundation.Entry{}.FileMode()).To(BeEquivalentTo(0o644))
+		Expect(foundation.Entry{Mode: 0o755}.FileMode()).To(BeEquivalentTo(0o755))
 	})
 })
 

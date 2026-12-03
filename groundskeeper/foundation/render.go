@@ -78,6 +78,9 @@ func (c Component) Render(e Entry, vars Vars) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if undefined := undefinedTemplates(tmpl); len(undefined) > 0 {
+		return nil, fmt.Errorf("render %s: template invokes undefined template %s", e.Path, strings.Join(undefined, ", "))
+	}
 	if undeclared := c.undeclared(tmpl); len(undeclared) > 0 {
 		return nil, fmt.Errorf("render %s: %w: %s", e.Path, ErrUndeclaredVar, strings.Join(undeclared, ", "))
 	}
@@ -104,6 +107,52 @@ func (c Component) parse(e Entry) (*template.Template, error) {
 	return tmpl, nil
 }
 
+// undefinedTemplates returns, sorted, the templates the parsed source
+// invokes with {{template}} but never defines.
+func undefinedTemplates(tmpl *template.Template) []string {
+	defined := map[string]bool{}
+	for _, t := range tmpl.Templates() {
+		defined[t.Name()] = true
+	}
+	missing := map[string]bool{}
+	var walk func(parse.Node)
+	walk = func(n parse.Node) {
+		switch n := n.(type) {
+		case *parse.ListNode:
+			if n == nil {
+				return
+			}
+			for _, child := range n.Nodes {
+				walk(child)
+			}
+		case *parse.IfNode:
+			walk(n.List)
+			walk(n.ElseList)
+		case *parse.RangeNode:
+			walk(n.List)
+			walk(n.ElseList)
+		case *parse.WithNode:
+			walk(n.List)
+			walk(n.ElseList)
+		case *parse.TemplateNode:
+			if !defined[n.Name] {
+				missing[n.Name] = true
+			}
+		}
+	}
+	for _, t := range tmpl.Templates() {
+		if t.Tree != nil {
+			walk(t.Root)
+		}
+	}
+	names := make([]string, 0, len(missing))
+	for name := range missing {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
 // undeclared returns, sorted, the vars the template refers to that the
 // component doesn't declare.
 func (c Component) undeclared(tmpl *template.Template) []string {
@@ -120,9 +169,11 @@ func (c Component) undeclared(tmpl *template.Template) []string {
 	return missing
 }
 
-// referencedVars returns, sorted and without repeats, the top-level fields
-// of dot that any of the template's trees refers to: "x" for {{.x}} and
-// {{.x.y}}.
+// referencedVars returns, sorted and without repeats, the vars any of the
+// template's trees refers to: "x" for {{.x}}, {{.x.y}} and {{$.x}}. A field
+// inside {{with}} or {{range}}, or in a template invoked with a value other
+// than dot, is relative to that value but is still counted; since every var
+// is a string, such a field would fail to render anyway.
 func referencedVars(tmpl *template.Template) []string {
 	seen := map[string]bool{}
 	var walk func(parse.Node)
@@ -162,6 +213,11 @@ func referencedVars(tmpl *template.Template) []string {
 			if len(n.Ident) > 0 {
 				seen[n.Ident[0]] = true
 			}
+		case *parse.VariableNode:
+			// $ is the data passed to the template, so $.x is the var x.
+			if len(n.Ident) > 1 && n.Ident[0] == "$" {
+				seen[n.Ident[1]] = true
+			}
 		}
 	}
 	for _, t := range tmpl.Templates() {
@@ -183,7 +239,9 @@ func walkBranch(b *parse.BranchNode, walk func(parse.Node)) {
 	walk(b.ElseList)
 }
 
-// fullMatch reports whether re matches all of s, not just part of it.
+// fullMatch reports whether re matches all of s, not just part of it. It
+// recompiles re's source with regexp.Compile, so Var.Pattern must come from
+// regexp.Compile or regexp.MustCompile, not their POSIX forms.
 // Anchoring the pattern rather than checking the leftmost match's bounds
 // matters for alternations: `a|ab` matches all of "ab".
 func fullMatch(re *regexp.Regexp, s string) bool {

@@ -60,6 +60,15 @@ type Entry struct {
 	Mode fs.FileMode
 }
 
+// FileMode returns the mode to write the entry with: Mode, or 0o644 when
+// Mode is zero.
+func (e Entry) FileMode() fs.FileMode {
+	if e.Mode == 0 {
+		return 0o644
+	}
+	return e.Mode
+}
+
 // Class is the ownership class of an entry.
 type Class int
 
@@ -111,7 +120,8 @@ type Var struct {
 	Default string
 	// Required means the repository must give a value; Default is ignored.
 	Required bool
-	// Pattern, when set, must match the whole value.
+	// Pattern, when set, must match the whole value. Compile it with
+	// regexp.Compile or regexp.MustCompile.
 	Pattern *regexp.Regexp
 	// Usage is one line saying what the value is for.
 	Usage string
