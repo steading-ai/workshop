@@ -37,7 +37,7 @@ linters:
           allow:
             - $gostd
             - github.com/steading-ai/workshop
-            - connectrpc.com/connect
+            - connectrpc.com/connect/v2
             - google.golang.org/protobuf
             - google.golang.org/genproto/googleapis/api
             - github.com/spf13/cobra
@@ -59,8 +59,20 @@ linters:
           deny:
             - pkg: github.com/aws/aws-sdk-go-v2
               desc: only idempotency/dynamostore and lambdahttp may use the AWS SDK (docs/adr/0001-repository.md)
+        # WR1: typed AWS errors are for the DynamoDB store alone.
+        smithy-only-in-dynamostore:
+          files:
+            - $all
+            - "!**/idempotency/dynamostore/**"
+          deny:
             - pkg: github.com/aws/smithy-go
-              desc: only idempotency/dynamostore and lambdahttp may use the AWS SDK (docs/adr/0001-repository.md)
+              desc: only idempotency/dynamostore may use smithy-go (docs/adr/0001-repository.md)
+        # WR1: the Lambda runtime types belong to the Lambda adapter.
+        lambda-only-in-lambdahttp:
+          files:
+            - $all
+            - "!**/lambdahttp/**"
+          deny:
             - pkg: github.com/aws/aws-lambda-go
               desc: only lambdahttp may use aws-lambda-go (docs/adr/0001-repository.md)
         # WR1: the MCP SDK belongs to the two MCP packages.
