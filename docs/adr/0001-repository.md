@@ -24,8 +24,8 @@ The repository has no remote and never gets one. Consumers resolve it through lo
 | `connectrpc.com/connect/v2` | RPC runtime, error and logging interceptors |
 | `google.golang.org/protobuf` | generated code, codec |
 | `google.golang.org/genproto/googleapis/api` | `google.api.field_behavior` |
-| `github.com/spf13/cobra` | `cli`, `surface` CLI runtime |
-| `github.com/spf13/pflag` | `cli`, `surface` CLI runtime |
+| `github.com/spf13/cobra` | `cli`, `surface` CLI runtime; `cmd/devtool` |
+| `github.com/spf13/pflag` | `cli`, `surface` CLI runtime; `cmd/devtool` |
 | `github.com/modelcontextprotocol/go-sdk` | `mcpserver`, `surface/surfacemcp` only |
 | `github.com/aws/aws-sdk-go-v2` | `idempotency/dynamostore` only |
 | `github.com/aws/smithy-go` | `idempotency/dynamostore` only, for typed AWS errors |
@@ -33,7 +33,7 @@ The repository has no remote and never gets one. Consumers resolve it through lo
 | `github.com/onsi/ginkgo/v2` | specs |
 | `github.com/onsi/gomega` | specs |
 | `golang.org/x/mod` | `devtool` release publishing |
-| `github.com/pelletier/go-toml/v2` | Groundskeeper manifest |
+| `github.com/pelletier/go-toml/v2` | Groundskeeper manifest; `devtool.toml` |
 
 A module is added to `go.mod` only when a package first needs it, at its latest stable release (`go get <module>@latest`), and tools in `mise.toml` are likewise pinned to their latest release.
 
