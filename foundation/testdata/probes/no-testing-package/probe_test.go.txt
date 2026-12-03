@@ -1,0 +1,5 @@
+package probe
+
+import "testing"
+
+func TestProbe(t *testing.T) { t.Log("a go test, not a spec") }

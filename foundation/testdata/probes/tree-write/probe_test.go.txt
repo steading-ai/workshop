@@ -1,0 +1,23 @@
+package probe_test
+
+import (
+	"os"
+	"path/filepath"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/steading-ai/workshop/foundation/specs"
+)
+
+var _ = specs.RequireParallelSafe()
+
+var _ = Describe("writing a file", func() {
+	It("writes into the package's directory", func() {
+		Expect(os.WriteFile("out.txt", []byte("x"), 0o644)).To(Succeed())
+	})
+
+	It("writes under its temporary directory", func() {
+		Expect(os.WriteFile(filepath.Join(GinkgoT().TempDir(), "out.txt"), []byte("x"), 0o644)).To(Succeed())
+	})
+})

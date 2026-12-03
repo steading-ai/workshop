@@ -1,0 +1,20 @@
+package probe_test
+
+import (
+	"net"
+	"net/http"
+
+	. "github.com/onsi/ginkgo/v2"
+)
+
+var _ = Describe("a listener", func() {
+	It("binds fixed ports", func() {
+		_, _ = net.Listen("tcp", "localhost:8080")
+		_ = &http.Server{Addr: ":9000"}
+	})
+
+	It("binds port 0, and only compares a fixed one", func() {
+		_, _ = net.Listen("tcp", "127.0.0.1:0")
+		_ = "localhost:8080" == "10:30"
+	})
+})

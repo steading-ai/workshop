@@ -1,0 +1,11 @@
+# Probe
+
+See [the other page](other.md#a-heading), [a missing page](missing.md), [the root](/go.mod), [a site](https://example.com/x.md) and [a heading](#probe).
+
+Code such as `[x](nope.md)` links nowhere.
+
+```markdown
+[fenced](fenced.md)
+```
+
+[ref]: gone.md

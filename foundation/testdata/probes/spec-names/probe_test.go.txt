@@ -1,0 +1,20 @@
+package probe_test
+
+import (
+	. "github.com/onsi/ginkgo/v2"
+)
+
+var _ = Describe("Probe", func() {
+	It("TestProbeWorks", func() {})
+	It("works", func() {})
+	It("shows a thing", func() {})
+	It("shows a thing", func() {})
+	Context("elsewhere", func() {
+		It("shows a thing", func() {})
+	})
+	DescribeTable("a table",
+		func(int) {},
+		Entry("one", 1),
+		Entry("TestTwo", 2),
+	)
+})

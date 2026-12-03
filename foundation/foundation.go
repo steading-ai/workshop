@@ -29,8 +29,11 @@ var (
 	projectSlug = regexp.MustCompile(`[a-z][a-z0-9-]*`)
 	boolean     = regexp.MustCompile(`true|false`)
 	byteCount   = regexp.MustCompile(`[0-9]+`)
-	relDir      = regexp.MustCompile(`[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*`)
-	importPath  = regexp.MustCompile(`[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*`)
+	// optionalImportPath is an import path or nothing.
+	optionalImportPath = regexp.MustCompile(`([A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*)?`)
+	importPaths        = regexp.MustCompile(`[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*(,[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*)*`)
+	relDir             = regexp.MustCompile(`[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*`)
+	importPath         = regexp.MustCompile(`[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*`)
 	// shellCommand is a command placed in a TOML string as it is, so it
 	// can't hold what TOML would need escaped.
 	shellCommand = regexp.MustCompile(`[^"\\\n]+`)
@@ -94,6 +97,33 @@ func Steading() gkf.Foundation {
 					{Name: "proto", Default: "false", Pattern: boolean, Usage: "true when the repository has protobuf under proto/, to lint it with buf"},
 				},
 				Requires: []string{"tools", "tasks"},
+			},
+			{
+				Name:    "lint",
+				Summary: "a managed golangci-lint base that the repository's own .golangci.yml adds to, with the spec and store-boundary depguard rules",
+				Files:   sub("lint"),
+				Entries: []gkf.Entry{
+					{Path: ".golangci.base.yml", Source: "golangci.base.yml", Class: gkf.Managed},
+					{Path: ".golangci.yml", Source: "golangci.yml", Class: gkf.Scaffolded},
+				},
+				Vars: []gkf.Var{
+					{Name: "store_package", Pattern: optionalImportPath, Usage: "the import path of the only package that may use the database SDK, such as github.com/steading-ai/thresh/internal/store; empty turns the store-boundary rule off"},
+					{Name: "store_dir", Default: "internal/store", Pattern: relDir, Usage: "store_package's directory, relative to go.mod's"},
+					{Name: "store_sdk_imports", Default: "github.com/aws/aws-sdk-go-v2/service/dynamodb", Pattern: importPaths, Usage: "the comma-separated import paths, each with its subpackages, that only store_package may use"},
+				},
+				Requires: []string{"checks"},
+			},
+			{
+				Name:    "specs",
+				Summary: "a conformance suite running foundation/specs: spec texts are sentences, specs are parallel-safe, and documentation links resolve",
+				Files:   sub("specs"),
+				Entries: []gkf.Entry{
+					{Path: "internal/conformance/conformance_suite_test.go", Source: "conformance_suite_test.go.tmpl", Class: gkf.Scaffolded},
+					{Path: "internal/conformance/conformance_test.go", Source: "conformance_test.go.tmpl", Class: gkf.Scaffolded},
+				},
+				Vars: []gkf.Var{
+					{Name: "docs_dir", Default: "docs", Pattern: relDir, Usage: "the directory, relative to go.mod's, whose Markdown links RequireDocLinks checks"},
+				},
 			},
 			{
 				Name:    "interfaces",

@@ -26,6 +26,16 @@ var _ = Describe("Component.Render", Label("unit"), func() {
 		Expect(string(out)).To(Equal(`ACME acme "Acme" Acme,b`))
 	})
 
+	It("splits a list var into trimmed parts, an empty value into none", func() {
+		c := component(foundationtest.New("acme", "1").Component("editor").
+			Managed("cfg", `{{range split "," .list}}[{{.}}]{{end}};{{range split "," .none}}x{{end}}`).
+			Var(foundation.Var{Name: "list"}).Var(foundation.Var{Name: "none"}))
+
+		out, err := c.Render(c.Entries[0], foundation.Vars{"list": " a, b,,c ", "none": ""})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(out)).To(Equal(`[a][b][c];`))
+	})
+
 	It("renders the same bytes every time", func() {
 		c := component(foundationtest.New("acme", "1").Component("editor").
 			Managed("cfg", "{{range $i, $v := .}}{{$i}}={{$v}};{{end}}"))

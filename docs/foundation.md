@@ -10,6 +10,8 @@ The Steading foundation is the set of files every Steading repository shares: to
 | `tools` | `.mise/config.toml` | managed | |
 | `tasks` | `.mise/tasks/generate`, `check-generated` and `test`; the `tasks` section of `devtool.toml` | managed (tasks), managed section (`devtool.toml`) | `tools` |
 | `checks` | `hk.pkl`; `hk.steps.pkl`, `.rumdl.toml` | managed (`hk.pkl`), scaffolded (the others) | `tools`, `tasks` |
+| `lint` | `.golangci.base.yml`; `.golangci.yml` | managed (`.golangci.base.yml`), scaffolded (`.golangci.yml`) | `checks` |
+| `specs` | `internal/conformance/conformance_suite_test.go` and `conformance_test.go` | scaffolded | |
 | `interfaces` | `buf.gen.yaml`; the `interfaces` sections of `buf.yaml` and `devtool.toml`; `third_party/steading/surface/v1/` | managed (`buf.gen.yaml`, the protos), managed sections | `tools`, `tasks` |
 | `agents` | the `agents` section of `AGENTS.md` | managed section | |
 
@@ -17,6 +19,17 @@ The Steading foundation is the set of files every Steading repository shares: to
 - **tools** pins go, buf, golangci-lint, hk and rumdl in `.mise/config.toml`, a file mise reads beside `mise.toml`. `mise.toml` belongs to the repository, for `[env]`, extra tools and anything else; a tool it pins too takes the repository's version, because mise prefers `mise.toml` (<https://mise.jdx.dev/configuration.html>).
 - **tasks** adds mise file tasks, each a one-line `go tool devtool <verb>`, and a `devtool.toml` whose `tasks` section only explains the file; the repository adds its own generators outside the sections. The repository requires devtool as a Go tool (see [Installing](#installing)).
 - **checks** runs golangci-lint, go vet, rumdl and `go tool devtool check-generated` under `hk check`, adds buf lint when `proto` is `true`, and gates `pre-commit` on the unit specs. It suits a Go module that requires devtool: without devtool, `check-generated` and `test-unit` fail. The repository adds its own steps in `hk.steps.pkl`, under `steps` for `hk check` and `pre_commit` for the hook; a name the foundation's `hk.pkl` already uses is an error. `.rumdl.toml` enforces one paragraph per line, and the repository adds its own excludes there.
+- **lint** gives golangci-lint a managed base, `.golangci.base.yml`, holding the standard linters with gocritic, misspell, revive, unconvert and unparam, gofmt and goimports, and two depguard rules:
+  - `no-testing-package` refuses `testing` in a spec file, except a `*_suite_test.go` bootstrap and a `fuzz_test.go`, since a fuzz target can only be written with `testing`.
+  - `store-boundary`, when `store_package` is set, refuses each of `store_sdk_imports` and its subpackages everywhere but `store_dir`.
+
+  golangci-lint 2.15 has no way for one configuration to extend another: its reference configuration (`.golangci.reference.yml` at v2.15.0) has no such key, and a run reads one file. So `checks`' golangci-lint step runs twice, with `.golangci.base.yml` and then with the repository's own `.golangci.yml`, which `lint` scaffolds with no linters and gofmt alone, since golangci-lint refuses a configuration enabling nothing. The repository adds there only what the base lacks, such as its own depguard rules; a rule it repeats runs twice. Without `.golangci.base.yml`, the step runs once, as the repository's configuration says.
+- **specs** scaffolds a conformance suite under `internal/conformance` that runs Workshop's `foundation/specs` as the repository's own `unit` specs:
+  - `RequireSpecNames` refuses an `It` or `Specify` text that isn't a sentence of more than one word, any spec text named like a go test function, such as `TestFoo`, and two specs in one file with the same full text. An `Entry` labels a row of its table, so one word is enough there.
+  - `RequireParallelSafe` refuses a fixed local TCP port passed straight to a listen, dial or serve call, or given as an `Addr`, and fails any spec of the suite that calls it that writes into the suite's directory or changes the working directory. The write guard covers only that suite, so each suite whose specs write files calls it too.
+  - `RequireDocLinks` refuses a relative link, inline or by reference and outside code, under `docs_dir` whose file doesn't exist; it checks files, not fragments.
+
+  Each takes the decorators of the spec it registers, such as `Label("unit")`, and `foundation/specs` has `Check` functions for the checks alone. The repository requires Ginkgo as a Go tool, since `go tool devtool test` runs it.
 - **interfaces** wires a proto-first API, as `docs/api-conventions.md` describes:
   - `buf.gen.yaml` runs `protoc-gen-go`, `protoc-gen-connect-go` and `protoc-gen-surface` through `go tool`, from the buf module in `proto_module_dir` into `gen/`, with buf's managed mode setting `go_package_prefix` on every file but Workshop's own. `go_package_prefix` is therefore the import path of `gen/`.
   - The `interfaces` section of `buf.yaml` is the whole workspace configuration but `deps` and `breaking`, which the repository adds after it: the proto module, linted with `STANDARD`, `COMMENTS` and the conventions plugin's `API` rules (`docs/api-lint.md`), and the `third_party` module holding Workshop's surface options.
@@ -37,6 +50,10 @@ The Steading foundation is the set of files every Steading repository shares: to
 | `hk` | `tools` | Workshop's pin | the hk version |
 | `rumdl` | `tools` | Workshop's pin | the rumdl version |
 | `proto` | `checks` | `false` | `true` when the repository has protobuf under `proto/`, to lint it with buf |
+| `store_package` | `lint` | empty | the import path of the only package that may use the database SDK, such as `github.com/steading-ai/thresh/internal/store`; empty turns `store-boundary` off |
+| `store_dir` | `lint` | `internal/store` | `store_package`'s directory, relative to `go.mod`'s, which depguard matches files by |
+| `store_sdk_imports` | `lint` | `github.com/aws/aws-sdk-go-v2/service/dynamodb` | the comma-separated import paths, each with its subpackages, that only `store_package` may use |
+| `docs_dir` | `specs` | `docs` | the directory whose Markdown links `RequireDocLinks` checks |
 | `proto_module_dir` | `interfaces` | `proto` | the directory of the repository's own protos, a buf module |
 | `go_package_prefix` | `interfaces` | required | the Go import path of `gen/`, such as `github.com/steading-ai/thresh/gen` |
 | `describe_cmd` | `interfaces` | required | the shell command printing the MCP describe output, such as `go run ./cmd/thresh mcp --describe`; it can't contain `"` or `\` |

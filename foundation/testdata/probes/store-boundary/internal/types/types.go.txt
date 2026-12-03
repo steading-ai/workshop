@@ -1,0 +1,7 @@
+// Package types uses a subpackage of the SDK outside the store package.
+package types
+
+import "github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+
+// Item is an SDK item.
+type Item = map[string]types.AttributeValue

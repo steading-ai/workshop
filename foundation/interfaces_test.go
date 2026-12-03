@@ -121,6 +121,7 @@ var _ = Describe("adopting the interfaces component", Ordered, Label("integratio
 		o, err := run(ctx, "git", "init", "--quiet")
 		Expect(err).NotTo(HaveOccurred(), o)
 		write("AGENTS.md", "# Demo\n")
+		write("docs/index.md", "# Demo\n\nSee [the agents' guide](../AGENTS.md).\n")
 		write("mise.toml", "[tools]\n")
 		o, err = run(ctx, gkBin, "init", "-o", "text",
 			"--var", "project=demo", "--var", "proto=true",
@@ -136,6 +137,7 @@ var _ = Describe("adopting the interfaces component", Ordered, Label("integratio
 			"\tgithub.com/steading-ai/workshop/cmd/buf-plugin-conventions\n"+
 			"\tgithub.com/steading-ai/workshop/cmd/devtool\n"+
 			"\tgithub.com/steading-ai/workshop/cmd/protoc-gen-surface\n"+
+			"\tgithub.com/onsi/ginkgo/v2/ginkgo\n"+
 			"\tgoogle.golang.org/protobuf/cmd/protoc-gen-go\n)\n")
 		// gen/ doesn't exist until generate runs, so tidy tolerates its
 		// missing package, then runs again once it does.
@@ -157,17 +159,26 @@ var _ = Describe("adopting the interfaces component", Ordered, Label("integratio
 		Expect(err).NotTo(HaveOccurred(), o)
 	}, NodeTimeout(5*60e9))
 
-	It("passes buf lint with the conventions plugin, and gk check", func(ctx SpecContext) {
+	It("passes buf lint with the conventions plugin, and gk check, and a second apply changes nothing", func(ctx SpecContext) {
 		o, err := run(ctx, "mise", "x", "--", "buf", "lint")
 		Expect(err).NotTo(HaveOccurred(), o)
 		o, err = run(ctx, gkBin, "check", "-o", "text")
 		Expect(err).NotTo(HaveOccurred(), o)
+		o, err = run(ctx, gkBin, "apply", "-o", "text")
+		Expect(err).NotTo(HaveOccurred(), o)
+		Expect(o).To(ContainSubstring("no changes"))
+	}, NodeTimeout(5*60e9))
+
+	It("passes the scaffolded conformance specs", func(ctx SpecContext) {
+		o, err := run(ctx, "mise", "x", "--", "go", "tool", "devtool", "test", "--label", "unit")
+		Expect(err).NotTo(HaveOccurred(), o)
+		Expect(o).To(ContainSubstring("Conformance Suite"))
 	}, NodeTimeout(5*60e9))
 
 	It("passes hk check --all", func(ctx SpecContext) {
 		o, err := run(ctx, "mise", "x", "--", "hk", "check", "--all")
 		Expect(err).NotTo(HaveOccurred(), o)
-		for _, step := range []string{"buf-lint", "check-generated"} {
+		for _, step := range []string{"buf-lint", "check-generated", "golangci-lint"} {
 			Expect(o).To(ContainSubstring("✔ "+step), "hk ran %s", step)
 		}
 	}, NodeTimeout(10*60e9))

@@ -1,0 +1,3 @@
+// Package probe imports testing in a spec file, which no-testing-package
+// refuses, and in the two files it allows.
+package probe

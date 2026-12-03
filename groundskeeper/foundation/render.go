@@ -20,6 +20,9 @@ import (
 //	upper s          strings.ToUpper
 //	quote s          a double-quoted Go string literal, as strconv.Quote
 //	join sep s...    the strings joined with sep
+//	split sep s      s split at each sep, with each part trimmed of
+//	                 spaces and empty parts dropped, so ranging over an
+//	                 empty value does nothing
 //
 // Every function is pure, so rendering the same entry with the same vars
 // always produces the same bytes.
@@ -30,6 +33,15 @@ func Funcs() template.FuncMap {
 		"quote": strconv.Quote,
 		"join": func(sep string, elems ...string) string {
 			return strings.Join(elems, sep)
+		},
+		"split": func(sep, s string) []string {
+			var out []string
+			for part := range strings.SplitSeq(s, sep) {
+				if part = strings.TrimSpace(part); part != "" {
+					out = append(out, part)
+				}
+			}
+			return out
 		},
 	}
 }

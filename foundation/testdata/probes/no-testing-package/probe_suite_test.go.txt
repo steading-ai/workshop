@@ -1,0 +1,5 @@
+package probe
+
+import "testing"
+
+func TestSuite(t *testing.T) { t.Log("a suite bootstrap") }

@@ -1,0 +1,7 @@
+// Package store is the store package, which may use the SDK.
+package store
+
+import "github.com/aws/aws-sdk-go-v2/service/dynamodb"
+
+// Client is the SDK's client.
+type Client = dynamodb.Client

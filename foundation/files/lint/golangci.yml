@@ -1,0 +1,13 @@
+# Scaffolded by the steading foundation; this file is the repository's now.
+# hk runs golangci-lint with .golangci.base.yml, which the foundation
+# manages, then with this file, so add only what the base lacks: linters
+# beyond it, and depguard rules of the repository's own. golangci-lint
+# refuses a configuration that enables nothing, so gofmt stays enabled.
+version: "2"
+
+linters:
+  default: none
+
+formatters:
+  enable:
+    - gofmt

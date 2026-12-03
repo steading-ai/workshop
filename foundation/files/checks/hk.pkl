@@ -8,7 +8,18 @@ import "hk.steps.pkl" as repo
 // One step per check tool, so hk runs them concurrently and each only when a
 // file it covers is selected.
 steps {
-    ["golangci-lint"] = Builtins.golangci_lint
+    // golangci-lint can't extend one configuration with another, so it
+    // runs twice: with the lint component's base, then with the
+    // repository's own .golangci.yml, or golangci-lint's defaults when the
+    // repository has none. Without the base, only the second pass runs.
+    ["golangci-lint"] = (Builtins.golangci_lint) {
+        check {
+            command = "{ test ! -f .golangci.base.yml || golangci-lint run --fix=false --config .golangci.base.yml ./...; } && golangci-lint run --fix=false ./..."
+        }
+        fix {
+            command = "{ test ! -f .golangci.base.yml || golangci-lint run --fix --config .golangci.base.yml ./...; } && golangci-lint run --fix ./..."
+        }
+    }
     ["go-vet"] = Builtins.go_vet
 {{- if eq .proto "true"}}
     ["buf-lint"] = Builtins.buf_lint
