@@ -108,6 +108,39 @@ func (c Class) String() string {
 	return fmt.Sprintf("Class(%d)", int(c))
 }
 
+// ParseClass returns the class String names, such as "managed section".
+func ParseClass(name string) (Class, error) {
+	for c, n := range classNames {
+		if n == name {
+			return c, nil
+		}
+	}
+	return 0, fmt.Errorf("unknown class %q", name)
+}
+
+// Valid reports whether c is one of the ownership classes.
+func (c Class) Valid() bool {
+	_, ok := classNames[c]
+	return ok
+}
+
+// MarshalText encodes the class as its String form. An invalid class
+// encodes as "Class(n)", which UnmarshalText refuses, so it is reported
+// when read back rather than lost when written.
+func (c Class) MarshalText() ([]byte, error) {
+	return []byte(c.String()), nil
+}
+
+// UnmarshalText decodes a class name.
+func (c *Class) UnmarshalText(text []byte) error {
+	parsed, err := ParseClass(string(text))
+	if err != nil {
+		return err
+	}
+	*c = parsed
+	return nil
+}
+
 // needsSource reports whether entries of the class render a template.
 func (c Class) needsSource() bool {
 	return c == Managed || c == ManagedSection || c == Scaffolded

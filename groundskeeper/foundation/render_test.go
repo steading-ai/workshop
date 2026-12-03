@@ -114,3 +114,24 @@ var _ = Describe("Component.Resolve", Label("unit"), func() {
 		))
 	})
 })
+
+var _ = Describe("Class text form", Label("unit"), func() {
+	It("round-trips every class by name", func() {
+		for _, c := range []foundation.Class{foundation.Managed, foundation.ManagedSection, foundation.Scaffolded, foundation.Generated, foundation.Constrained, foundation.Unmanaged} {
+			text, err := c.MarshalText()
+			Expect(err).NotTo(HaveOccurred())
+			var back foundation.Class
+			Expect(back.UnmarshalText(text)).To(Succeed())
+			Expect(back).To(Equal(c))
+			Expect(c.Valid()).To(BeTrue())
+		}
+	})
+
+	It("encodes an invalid class in a form that reads back as an error", func() {
+		text, err := foundation.Class(0).MarshalText()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(text)).To(Equal("Class(0)"))
+		var back foundation.Class
+		Expect(back.UnmarshalText(text)).To(MatchError(ContainSubstring(`unknown class "Class(0)"`)))
+	})
+})
