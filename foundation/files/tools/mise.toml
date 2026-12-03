@@ -1,0 +1,6 @@
+[tools]
+go = "{{.go}}"
+buf = "{{.buf}}"
+golangci-lint = "{{.golangci_lint}}"
+hk = "{{.hk}}"
+"github:rvben/rumdl" = "{{.rumdl}}"

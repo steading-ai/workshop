@@ -1,0 +1,124 @@
+package foundation_test
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/steading-ai/workshop"
+	"github.com/steading-ai/workshop/foundation"
+	gkf "github.com/steading-ai/workshop/groundskeeper/foundation"
+	"github.com/steading-ai/workshop/groundskeeper/gk"
+)
+
+func component(name string) gkf.Component {
+	GinkgoHelper()
+	for _, c := range foundation.Steading().Components {
+		if c.Name == name {
+			return c
+		}
+	}
+	Fail("no component " + name)
+	return gkf.Component{}
+}
+
+func render(c gkf.Component, path string, given gkf.Vars) string {
+	GinkgoHelper()
+	vars, err := c.Resolve(given)
+	Expect(err).NotTo(HaveOccurred())
+	for _, e := range c.Entries {
+		if e.Path == path {
+			out, err := c.Render(e, vars)
+			Expect(err).NotTo(HaveOccurred())
+			return string(out)
+		}
+	}
+	Fail("no entry " + path)
+	return ""
+}
+
+var _ = Describe("the steading foundation", Label("unit"), func() {
+	It("is valid", func() {
+		Expect(gkf.Validate(foundation.Steading())).To(BeEmpty())
+	})
+
+	It("is named steading, at Workshop's version", func() {
+		f := foundation.Steading()
+		Expect(f.Name).To(Equal("steading"))
+		Expect(f.Version).To(Equal(workshop.Version().String()))
+	})
+
+	It("pins by default the tool versions Workshop's own mise.toml pins", func() {
+		data, err := os.ReadFile("../mise.toml")
+		Expect(err).NotTo(HaveOccurred())
+		pins := map[string]string{
+			`go`:                   foundation.DefaultGo,
+			`buf`:                  foundation.DefaultBuf,
+			`golangci-lint`:        foundation.DefaultGolangciLint,
+			`hk`:                   foundation.DefaultHk,
+			`"github:rvben/rumdl"`: foundation.DefaultRumdl,
+		}
+		for tool, version := range pins {
+			line := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(tool) + ` = "([^"]+)"$`)
+			m := line.FindSubmatch(data)
+			Expect(m).NotTo(BeNil(), "mise.toml pins no %s", tool)
+			Expect(string(m[1])).To(Equal(version), tool)
+		}
+		Expect(render(component("tools"), "mise.toml", nil)).To(ContainSubstring(`go = "` + foundation.DefaultGo + `"`))
+	})
+
+	It("lints protobuf with buf only when the repository says it has some", func() {
+		checks := component("checks")
+		Expect(render(checks, "hk.pkl", nil)).NotTo(ContainSubstring("buf"))
+		withProto := render(checks, "hk.pkl", gkf.Vars{"proto": "true"})
+		Expect(withProto).To(ContainSubstring(`["buf-lint"] = Builtins.buf_lint`))
+		Expect(withProto).To(ContainSubstring(`"go-vet", "buf-lint", "rumdl"`))
+	})
+
+	It("names branches after the required project var", func() {
+		agents := component("agents")
+		_, err := agents.Resolve(nil)
+		Expect(err).To(MatchError(ContainSubstring("project is required")))
+		_, err = agents.Resolve(gkf.Vars{"project": "Not A Slug"})
+		Expect(err).To(HaveOccurred())
+		Expect(render(agents, "AGENTS.md", gkf.Vars{"project": "thresh"})).To(ContainSubstring("Branch `thresh-<node number>`"))
+	})
+
+	It("makes the mise tasks executable one-line delegations to devtool", func() {
+		tasks := component("tasks")
+		for _, e := range tasks.Entries {
+			if filepath.Dir(e.Path) != ".mise/tasks" {
+				continue
+			}
+			Expect(e.FileMode()).To(Equal(os.FileMode(0o755)), e.Path)
+			Expect(render(tasks, e.Path, nil)).To(ContainSubstring("exec go tool devtool " + filepath.Base(e.Path) + ` "$@"`))
+		}
+	})
+
+	It("adopts into a repository without touching its own AGENTS.md sections, and settles", func(ctx SpecContext) {
+		dir := GinkgoT().TempDir()
+		own := []byte("# Demo\n\n## Project notes\n\nOur own notes.\n")
+		Expect(os.WriteFile(filepath.Join(dir, "AGENTS.md"), own, 0o644)).To(Succeed())
+
+		var stdout, stderr bytes.Buffer
+		run := func(args ...string) int {
+			stdout.Reset()
+			stderr.Reset()
+			return gk.Run(context.Context(ctx), foundation.Steading(), append(args, "-C", dir, "-o", "json"), nil, &stdout, &stderr)
+		}
+		Expect(run("init", "--var", "project=demo")).To(Equal(gk.ExitOK), stderr.String())
+		Expect(run("apply")).To(Equal(gk.ExitOK), stderr.String())
+		Expect(stdout.String()).To(BeEmpty(), "a second apply changes nothing")
+		Expect(run("check")).To(Equal(gk.ExitOK), stdout.String())
+
+		data, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(bytes.HasPrefix(data, own)).To(BeTrue(), "the repository's own text is byte-identical")
+		Expect(string(data)).To(ContainSubstring("<!-- gk:begin agents -->"))
+	})
+})

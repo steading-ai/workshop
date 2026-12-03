@@ -1,0 +1,34 @@
+// Managed by the steading foundation: gk apply rewrites this file, and gk
+// check reports an edit to it.
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+// One step per check tool, so hk runs them concurrently and each only when a
+// file it covers is selected.
+steps {
+    ["golangci-lint"] = Builtins.golangci_lint
+    ["go-vet"] = Builtins.go_vet
+{{- if eq .proto "true"}}
+    ["buf-lint"] = Builtins.buf_lint
+{{- end}}
+    ["rumdl"] = Builtins.rumdl
+    ["check-generated"] {
+        check = "go tool devtool check-generated"
+    }
+}
+
+hooks {
+    // The gate before a commit: the checks above, then the unit specs.
+    ["pre-commit"] {
+        fix = true
+        stage = true
+        stash = "git"
+        steps {
+            ["test-unit"] {
+                glob = List("**/*.go", "go.mod", "go.sum")
+                check = "go tool devtool test --label unit"
+                depends = List("golangci-lint", "go-vet",{{if eq .proto "true"}} "buf-lint",{{end}} "rumdl", "check-generated")
+            }
+        }
+    }
+}

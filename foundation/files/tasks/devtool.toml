@@ -1,0 +1,7 @@
+# devtool's configuration (go tool devtool). Each [[generator]] is one
+# command that generate and check-generated run from the repository root,
+# in order, such as:
+#
+#   [[generator]]
+#   name = "protobuf"
+#   run = ["buf", "generate"]
