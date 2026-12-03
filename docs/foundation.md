@@ -67,13 +67,15 @@ The tool defaults are the versions Workshop's own `mise.toml` pins, and a unit s
 
 ## Installing
 
-`gk` is `foundation/cmd/gk`. With the file proxy environment from [`docs/consuming.md`](consuming.md) set, a repository pins it through mise:
+`gk` is `foundation/cmd/gk`. With the file proxy environment from [`docs/consuming.md`](consuming.md) set, a repository pins it through mise. A repository without protos adopts every component but `interfaces`:
 
 ```bash
 mise use go:github.com/steading-ai/workshop/foundation/cmd/gk@vX.Y.Z
-gk init --var project=<slug>
+gk init --var project=<slug> --component editor --component tools --component tasks --component checks --component lint --component specs --component agents
 go get -tool github.com/steading-ai/workshop/cmd/devtool@vX.Y.Z
 ```
+
+A bare `gk init --var project=<slug>` refuses with status 2, because `interfaces` requires vars: its error names each missing var, and its `next_step` gives the vars to add or the `gk init` command that adopts only the components needing none.
 
 A repository adopting `interfaces` also requires its plugins as tools, and names the vars it must give:
 
@@ -82,4 +84,4 @@ gk init --var project=<slug> --var proto=true --var go_package_prefix=<module>/g
 go get -tool github.com/steading-ai/workshop/cmd/protoc-gen-surface@vX.Y.Z github.com/steading-ai/workshop/cmd/buf-plugin-conventions@vX.Y.Z google.golang.org/protobuf/cmd/protoc-gen-go connectrpc.com/connect/v2/cmd/protoc-gen-connect-go
 ```
 
-`gk init` writes `groundskeeper.toml` with every component unless `--component` names some, then applies. `interfaces` has required vars, so a repository without protos names the other components with `--component`. `gk version` prints `steading` and the foundation's version. After taking a new Workshop release, run `gk apply`. `gk check` reports drift; a repository that wants it in every `hk check` adds it to `hk.steps.pkl`.
+`gk init` writes `groundskeeper.toml` with every component unless `--component` names some, then applies. `gk plan` and `gk apply` print one JSON line per change, or `{"changes":0}` when nothing changes; `-o text` prints the changes, or `no changes`. `gk version` prints `steading` and the foundation's version. After taking a new Workshop release, run `gk apply`. `gk check` reports drift; a repository that wants it in every `hk check` adds it to `hk.steps.pkl`.
