@@ -1,0 +1,131 @@
+# API conventions
+
+Rules for authors of proto files whose services Workshop turns into CLI commands and MCP tools. `docs/adr/0002-api-conventions.md` records why each rule was chosen and what renaming would break.
+
+## Naming
+
+- **Methods** are `Get<Noun>` for one resource, `List<Nouns>` for a page of a collection, `Watch<Noun>` for a server-streaming read that follows changes, and an imperative verb for mutations (`CancelBuild`, `RetryJob`).
+- **MCP tools** are named by the generator: the method name in snake case, so `GetBuild` is the tool `get_build`. Don't name tools by hand. Two methods on one server that would produce the same tool name are refused.
+- **Identifiers** are plain strings named for what they identify, such as `build_id`. Don't use hierarchical resource names.
+- **The shared options** are in package `steading.surface.v1` (`proto/steading/surface/v1/`), with extension numbers 50800–50899.
+
+## Fields
+
+- Mark fields with `google.api.field_behavior`: `REQUIRED` for inputs a call can't do without, `OUTPUT_ONLY` for values only the server sets, `IMMUTABLE` for values fixed at creation. Import `google/api/field_behavior.proto` from `buf.build/googleapis/googleapis`.
+- Comment every field. The comment becomes the CLI flag's help text and the MCP schema's description.
+
+## Pagination
+
+- A `List` request has `int32 page_size` and `string page_token`; the response has `string next_page_token`, empty on the last page.
+- `page_size` 0 means the server's default. A larger value than the maximum is clamped to the maximum, never refused. Declare the maximum on the field with the page-size option from `steading.surface.v1`, so the runtimes can tell the caller a page was clamped.
+- Page tokens are opaque and valid only with the same filter.
+
+## Streams and resume cursors
+
+- A `Watch` request takes `string after`, a cursor from an earlier stream, and resumes just after it. Empty means from the start, or from now where the method's comment says so.
+- Every streamed message carries `string cursor`, its position.
+- A cursor is not a page token: never accept one where the other is expected.
+
+## Mutations
+
+- Every mutating request has `string request_id`. A repeat with the same `request_id` and the same request returns the original response. The same `request_id` with a different request is refused as key-reused.
+- Callers may omit `request_id`: the CLI and MCP runtimes mint a UUIDv4, send it, and return it with the result so a retry can reuse it.
+- Mark a mutation destructive when its effect can't be undone or replayed, such as terminating an execution environment or cancelling running work. A reversible or replayable mutation is not destructive. The generator maps this to MCP's `destructiveHint`.
+
+## Errors
+
+Errors carry an upper-snake-case reason (`BUILD_NOT_FOUND`), the domain of the API that raised it, and metadata, in the shape of `google.rpc.ErrorInfo`, through Workshop's shared error detail. Clients branch on the reason, never on the message.
+
+## Example
+
+One service showing a `Get`, a paged `List`, a mutation with `request_id` and a `Watch` with a resume cursor:
+
+```proto
+syntax = "proto3";
+
+package example.v1;
+
+import "google/api/field_behavior.proto";
+
+// BuildService runs and inspects builds.
+service BuildService {
+  // GetBuild returns one build. Tool: get_build.
+  rpc GetBuild(GetBuildRequest) returns (GetBuildResponse);
+  // ListBuilds returns builds, newest first, one page at a time. Tool: list_builds.
+  rpc ListBuilds(ListBuildsRequest) returns (ListBuildsResponse);
+  // CancelBuild cancels a build and its running jobs. Destructive: running work is lost. Tool: cancel_build.
+  rpc CancelBuild(CancelBuildRequest) returns (CancelBuildResponse);
+  // WatchBuild streams a build's events as they happen. Tool: watch_build.
+  rpc WatchBuild(WatchBuildRequest) returns (stream WatchBuildResponse);
+}
+
+// Build is one run of a pipeline.
+message Build {
+  // build_id identifies the build.
+  string build_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // pipeline_slug names the pipeline the build runs.
+  string pipeline_slug = 2 [(google.api.field_behavior) = IMMUTABLE];
+  // state is the build's current state, such as "running".
+  string state = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// GetBuildRequest names the build to return.
+message GetBuildRequest {
+  // build_id identifies the build.
+  string build_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// GetBuildResponse holds the build.
+message GetBuildResponse {
+  // build is the requested build.
+  Build build = 1;
+}
+
+// ListBuildsRequest selects a page of builds.
+message ListBuildsRequest {
+  // pipeline_slug, when set, keeps only that pipeline's builds.
+  string pipeline_slug = 1;
+  // page_size is the most builds to return; 0 means the default, and larger than the maximum is clamped.
+  int32 page_size = 2;
+  // page_token is a next_page_token from an earlier call with the same filter.
+  string page_token = 3;
+}
+
+// ListBuildsResponse holds one page of builds.
+message ListBuildsResponse {
+  // builds is this page, newest first.
+  repeated Build builds = 1;
+  // next_page_token fetches the next page; empty on the last page.
+  string next_page_token = 2;
+}
+
+// CancelBuildRequest names the build to cancel.
+message CancelBuildRequest {
+  // build_id identifies the build.
+  string build_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // request_id makes the call idempotent; the runtimes mint one when omitted.
+  string request_id = 2;
+}
+
+// CancelBuildResponse holds the build as cancellation left it.
+message CancelBuildResponse {
+  // build is the build, in state "canceling" or "canceled".
+  Build build = 1;
+}
+
+// WatchBuildRequest names the build to follow and where to resume.
+message WatchBuildRequest {
+  // build_id identifies the build.
+  string build_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // after resumes just after this cursor; empty starts from the build's first event.
+  string after = 2;
+}
+
+// WatchBuildResponse is one event in a build's history.
+message WatchBuildResponse {
+  // cursor is this event's position; pass it as after to resume.
+  string cursor = 1;
+  // build is the build as of this event.
+  Build build = 2;
+}
+```
