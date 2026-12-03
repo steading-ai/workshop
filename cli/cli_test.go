@@ -302,3 +302,46 @@ next_page_token: n
 		Expect(r.stdout).To(BeEmpty())
 	})
 })
+
+var _ = Describe("Printing what a runtime adds", Label("unit"), func() {
+	// one runs a single command that does print with the Printer.
+	one := func(print func(*cli.Printer) error, args ...string) result {
+		GinkgoHelper()
+		root := &cobra.Command{Use: "example", RunE: func(c *cobra.Command, _ []string) error { return print(cli.PrinterFrom(c)) }}
+		return run(root, false, args...)
+	}
+
+	It("adds a minted key to the JSON object, or writes it to stderr in text mode", func() {
+		r := one(func(p *cli.Printer) error { return p.PrintMinted(thing, "request_id", "k1") })
+		var m map[string]any
+		Expect(json.Unmarshal([]byte(r.stdout), &m)).To(Succeed())
+		Expect(m).To(HaveKeyWithValue("request_id", "k1"))
+		Expect(m).To(HaveKeyWithValue("thing_id", "t1"))
+		Expect(r.stdout).To(HaveSuffix("}\n"))
+
+		r = one(func(p *cli.Printer) error { return p.PrintMinted(&examplev1.DeleteThingResponse{}, "request_id", "k1") })
+		Expect(r.stdout).To(Equal(`{"request_id":"k1"}` + "\n"))
+
+		r = one(func(p *cli.Printer) error { return p.PrintMinted(thing, "request_id", "k1") }, "-o", "text")
+		Expect(r.stdout).To(ContainSubstring("thing_id"))
+		Expect(r.stdout).NotTo(ContainSubstring("k1"))
+		Expect(r.stderr).To(Equal("request_id: k1\n"))
+	})
+
+	It("writes a stream's message as one JSON line in text mode too", func() {
+		r := one(func(p *cli.Printer) error { return p.PrintLine(thing) }, "-o", "text")
+		Expect(strings.Count(r.stdout, "\n")).To(Equal(1))
+		Expect(r.stdout).To(HavePrefix(`{"thing_id":"t1"`))
+	})
+
+	It("renders a failure carrying a minted key with it as request_id, keeping the error's code", func() {
+		failure := cli.Minted(rpcerror.New(surfacev1.CommonReason_COMMON_REASON_NOT_FOUND, "no such thing"), "k2")
+		r := run(tree(failure), false, "thing", "fail")
+		Expect(r.status).To(Equal(cli.ExitFailure))
+		var m map[string]any
+		Expect(json.Unmarshal([]byte(r.stderr), &m)).To(Succeed())
+		Expect(m).To(HaveKeyWithValue("request_id", "k2"))
+		Expect(m).To(HaveKeyWithValue("code", "not_found"))
+		Expect(cli.Minted(nil, "k")).To(BeNil())
+	})
+})

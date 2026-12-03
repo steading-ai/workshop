@@ -11,7 +11,6 @@ package surfacemcp
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,13 +23,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	"github.com/steading-ai/workshop/codec"
 	surfacev1 "github.com/steading-ai/workshop/gen/steading/surface/v1"
 	"github.com/steading-ai/workshop/mcpserver"
 	"github.com/steading-ai/workshop/rpcerror"
 	"github.com/steading-ai/workshop/surface"
+	"github.com/steading-ai/workshop/surface/internal/request"
 )
 
 // DefaultStreamIdle is how long a streaming tool waits for the next
@@ -168,7 +167,7 @@ func (b *builder) tool(table surface.Table, m surface.Method, client *connect.Cl
 		OutputSchema: json.RawMessage(result),
 		Annotations:  annotations(m),
 	}
-	c := &call{method: m, client: client, spec: spec(m), streamIdle: b.streamIdle, log: b.log}
+	c := &call{method: m, client: client, spec: request.Spec(m), streamIdle: b.streamIdle, log: b.log}
 	h := c.unary
 	if m.Stream == surface.ServerStream {
 		h = c.stream
@@ -189,20 +188,6 @@ func annotations(m surface.Method) *mcp.ToolAnnotations {
 		a.IdempotentHint = m.Idempotent && m.RequestIDField == ""
 	}
 	return a
-}
-
-func spec(m surface.Method) connect.Spec {
-	s := connect.Spec{Procedure: m.Procedure, StreamType: connect.StreamTypeUnary}
-	if m.Stream == surface.ServerStream {
-		s.StreamType = connect.StreamTypeServer
-	}
-	switch {
-	case m.ReadOnly:
-		s.IdempotencyLevel = connect.IdempotencyNoSideEffects
-	case m.Idempotent:
-		s.IdempotencyLevel = connect.IdempotencyIdempotent
-	}
-	return s
 }
 
 // call serves one tool.
@@ -233,48 +218,14 @@ func (c *call) request(req *mcp.CallToolRequest) (proto.Message, string, error) 
 	r := msg.ProtoReflect()
 	minted := ""
 	if f := c.method.RequestIDField; f != "" {
-		fd := r.Descriptor().Fields().ByName(protoreflect.Name(f))
-		if r.Get(fd).String() == "" {
-			minted = mintUUID()
-			r.Set(fd, protoreflect.ValueOfString(minted))
-		}
+		minted = request.SetKey(r, f, request.Mint)
 	}
 	if um := c.method.UpdateMask; um != nil {
-		if err := deriveMask(r, args, um); err != nil {
+		if err := request.DeriveMask(r, args, um); err != nil {
 			return nil, minted, err
 		}
 	}
 	return msg, minted, nil
-}
-
-// deriveMask sets an omitted update_mask to the top-level fields the
-// caller gave in the resource, by their proto names, so the update changes
-// only those. A field given as null is in the mask, so the update clears
-// it. A resource with no fields is refused rather than sent with an empty
-// mask, which an AIP-134 server reads as every field.
-func deriveMask(r protoreflect.Message, args []byte, um *surface.UpdateMask) error {
-	fd := r.Descriptor().Fields().ByName(protoreflect.Name(um.Field))
-	if r.Has(fd) {
-		return nil
-	}
-	var top map[string]json.RawMessage
-	var resource map[string]json.RawMessage
-	if err := json.Unmarshal(args, &top); err != nil {
-		return rpcerror.New(surfacev1.CommonReason_COMMON_REASON_INVALID_ARGUMENT, "arguments aren't a JSON object")
-	}
-	if raw, ok := top[um.Resource]; ok {
-		if err := json.Unmarshal(raw, &resource); err != nil {
-			return rpcerror.New(surfacev1.CommonReason_COMMON_REASON_INVALID_ARGUMENT, um.Resource+" isn't a JSON object", rpcerror.WithMetadata("field", um.Resource))
-		}
-	}
-	if len(resource) == 0 {
-		return rpcerror.New(surfacev1.CommonReason_COMMON_REASON_INVALID_ARGUMENT,
-			um.Resource+" names no field to change; give the fields to change, or "+um.Field,
-			rpcerror.WithMetadata("field", um.Resource))
-	}
-	mask := &fieldmaskpb.FieldMask{Paths: sortedKeys(resource)}
-	r.Set(fd, protoreflect.ValueOfMessage(mask.ProtoReflect()))
-	return nil
 }
 
 func (c *call) unary(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -321,14 +272,4 @@ func (c *call) failed(err error, minted string) *mcp.CallToolResult {
 	}
 	text := rpcerror.RenderMCP(c.method.Tool.Name, err, c.method.RequestIDField, minted)
 	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}}
-}
-
-// mintUUID returns a random UUIDv4, the key docs/adr/0002-api-conventions.md
-// decision 4 has the runtimes mint.
-func mintUUID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	b[6] = b[6]&0x0f | 0x40
-	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }

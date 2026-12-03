@@ -52,6 +52,24 @@ func (e *ExitError) Error() string {
 
 func (e *ExitError) Unwrap() error { return e.Err }
 
+// Minted returns err carrying the idempotency key a runtime minted for the
+// failed call, which Run adds to the failure's JSON as request_id, so the
+// caller can retry with it.
+func Minted(err error, key string) error {
+	if err == nil || key == "" {
+		return err
+	}
+	return &mintedError{err: err, key: key}
+}
+
+type mintedError struct {
+	err error
+	key string
+}
+
+func (e *mintedError) Error() string { return e.err.Error() }
+func (e *mintedError) Unwrap() error { return e.err }
+
 // errDone ends a run that has already printed its answer, such as the
 // version.
 var errDone = errors.New("cli: done")
@@ -69,6 +87,12 @@ const ran = "steading.cli/run"
 
 // Option adjusts Run.
 type Option func(*Printer)
+
+// WithContext runs the commands under ctx, so that ending it ends them.
+// Run uses context.Background otherwise.
+func WithContext(ctx context.Context) Option {
+	return func(p *Printer) { p.ctx = ctx }
+}
 
 // WithTextHook renders messages of the full name name in text mode with
 // hook in place of the reflection walker.
@@ -93,7 +117,7 @@ func WithTerminal(isTerminal func(io.Writer) bool) Option {
 // flag deprecated gives up the guarantee that a failure's stderr is one
 // JSON object; the failure is still its last line.
 func Run(root *cobra.Command, args []string, stdin io.Reader, stdout, stderr io.Writer, opts ...Option) int {
-	p := &Printer{out: stdout, hooks: map[string]TextHook{}, isTerminal: isTerminal}
+	p := &Printer{out: stdout, err: stderr, hooks: map[string]TextHook{}, isTerminal: isTerminal, ctx: context.Background()}
 	for _, opt := range opts {
 		opt(p)
 	}
@@ -171,7 +195,7 @@ func Run(root *cobra.Command, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	wrapArgs(root, check)
 
-	err := root.ExecuteContext(context.WithValue(context.Background(), printerKey{}, p))
+	err := root.ExecuteContext(context.WithValue(p.ctx, printerKey{}, p))
 	return exit(stderr, err)
 }
 
@@ -264,7 +288,11 @@ func exit(stderr io.Writer, err error) int {
 }
 
 func writeFailure(stderr io.Writer, err error) {
-	_, _ = stderr.Write(rpcerror.RenderCLI(err, ""))
+	key := ""
+	if me, ok := errors.AsType[*mintedError](err); ok {
+		key = me.key
+	}
+	_, _ = stderr.Write(rpcerror.RenderCLI(err, key))
 }
 
 // isTerminal reports whether w is a character device, such as a terminal.

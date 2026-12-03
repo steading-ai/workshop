@@ -28,6 +28,9 @@ type Service struct {
 	WatchErr error
 	// DeleteErr, when set, is DeleteThing's error.
 	DeleteErr error
+	// CreateErr, when set, is CreateThing's error; the request is still
+	// recorded.
+	CreateErr error
 
 	mu   sync.Mutex
 	last map[string]proto.Message
@@ -77,7 +80,13 @@ func (s *Service) Client() *connect.Client {
 			}
 			return &examplev1.GetThingResponse{Thing: &examplev1.Thing{ThingId: id, Title: "First", Priority: examplev1.Priority_PRIORITY_P2, Size: 42, Labels: []string{"a", "b"}}}, nil
 		}),
+		unary("ThingService", "ListThings", func() proto.Message { return new(examplev1.ListThingsRequest) }, func(proto.Message) (proto.Message, error) {
+			return &examplev1.ListThingsResponse{}, nil
+		}),
 		unary("ThingService", "CreateThing", func() proto.Message { return new(examplev1.CreateThingRequest) }, func(in proto.Message) (proto.Message, error) {
+			if s.CreateErr != nil {
+				return nil, s.CreateErr
+			}
 			t := proto.Clone(in.(*examplev1.CreateThingRequest).GetThing()).(*examplev1.Thing)
 			t.ThingId = "t9"
 			return &examplev1.CreateThingResponse{Thing: t}, nil

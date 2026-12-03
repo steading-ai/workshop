@@ -2,7 +2,9 @@ package cli
 
 import (
 	"cmp"
+	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
@@ -28,11 +30,12 @@ type TextHook func(m proto.Message) (string, error)
 
 // Printer writes a command's results to stdout in the mode -o chose.
 type Printer struct {
-	out        io.Writer
+	out, err   io.Writer
 	mode       string
 	quiet      bool
 	hooks      map[string]TextHook
 	isTerminal func(io.Writer) bool
+	ctx        context.Context
 }
 
 type printerKey struct{}
@@ -85,6 +88,58 @@ func (p *Printer) Print(msg proto.Message) error {
 		return err
 	}
 	_, err := io.WriteString(p.out, b.String())
+	return err
+}
+
+// PrintLine writes msg as one compact JSON line in either mode, for a
+// stream of messages, one per line. With --quiet it writes nothing.
+func (p *Printer) PrintLine(msg proto.Message) error {
+	if p.quiet {
+		return nil
+	}
+	data, err := codec.Marshal(msg)
+	if err != nil {
+		return err
+	}
+	_, err = p.out.Write(append(data, '\n'))
+	return err
+}
+
+// Write writes data to stdout as it is, such as a schema, whatever the
+// mode and --quiet.
+func (p *Printer) Write(data []byte) error {
+	_, err := p.out.Write(data)
+	return err
+}
+
+// PrintMinted prints msg as Print does, and returns the idempotency key a
+// runtime minted for the call under field: in JSON mode as a member of the
+// object, unless msg has a field of that name, and in text mode as a
+// field: key line on stderr. With --quiet it writes only the stderr line.
+func (p *Printer) PrintMinted(msg proto.Message, field, key string) error {
+	if p.mode == Text || p.quiet {
+		if err := p.Print(msg); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintf(p.err, "%s: %s\n", field, key)
+		return err
+	}
+	data, err := codec.Marshal(msg)
+	if err != nil {
+		return err
+	}
+	if msg.ProtoReflect().Descriptor().Fields().ByName(protoreflect.Name(field)) == nil {
+		member, err := json.Marshal(map[string]string{field: key})
+		if err != nil {
+			return err
+		}
+		if string(data) == "{}" {
+			data = member
+		} else {
+			data = append(append(data[:len(data)-1:len(data)-1], ','), member[1:]...)
+		}
+	}
+	_, err = p.out.Write(append(data, '\n'))
 	return err
 }
 
