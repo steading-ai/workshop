@@ -33,7 +33,8 @@ const (
 type Options struct {
 	Level  slog.Leveler
 	Format Format
-	// Writer defaults to os.Stderr.
+	// Writer defaults to os.Stderr. It must not write to slog's default
+	// logger or the log package's, which Init sends back here.
 	Writer io.Writer
 }
 
@@ -165,7 +166,8 @@ func Begin(ctx context.Context, msg string, attrs ...any) *Span {
 }
 
 // End logs the operation once, with its duration_ms: at info level, or at
-// error level with the error when err isn't nil.
+// error level with the error's text when err isn't nil, so that text never
+// holds a secret.
 func (s *Span) End(err error) {
 	args := append([]any{slog.Int64("duration_ms", time.Since(s.start).Milliseconds())}, s.attrs...)
 	if err != nil {

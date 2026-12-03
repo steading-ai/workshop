@@ -57,6 +57,20 @@ var _ = Describe("Open", Label("unit"), func() {
 		Expect(r).To(HaveKeyWithValue("k", "v"))
 	})
 
+	It("puts the context's IDs at the top level, outside any group, in place of a record's own", func(ctx SpecContext) {
+		var buf bytes.Buffer
+		l := log.Open(log.Options{Writer: &buf})
+		c := log.WithRequestID(ctx, "r1")
+		l.Slog().WithGroup("g").With("a", 1).InfoContext(c, "grouped", "b", 2)
+		l.Info(c, "dup", "request_id", "idem-key")
+		rs := records(&buf)
+		Expect(rs[0]).To(HaveKeyWithValue("request_id", "r1"))
+		Expect(rs[0]).To(HaveKeyWithValue("g", map[string]any{"a": 1.0, "b": 2.0}))
+		Expect(rs[1]).To(HaveKeyWithValue("request_id", "r1"))
+		Expect(strings.Count(buf.String(), `"request_id"`)).To(Equal(2))
+		Expect(buf.String()).NotTo(ContainSubstring("idem-key"))
+	})
+
 	It("filters below its level", func(ctx SpecContext) {
 		var buf bytes.Buffer
 		l := log.Open(log.Options{Writer: &buf, Level: slog.LevelWarn})

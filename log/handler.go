@@ -7,7 +7,8 @@ import (
 
 // dynamic is a Logger's handler. Unless fixed, it resolves the handler
 // Init installed when a record is logged, so a logger made before Init
-// follows it. It adds the logger's name and the context's IDs.
+// follows it. It adds the context's IDs and the logger's name at the top
+// level, outside any group, where an ID the record also carries loses.
 type dynamic struct {
 	fixed slog.Handler
 	name  string
@@ -15,10 +16,24 @@ type dynamic struct {
 	ops []func(slog.Handler) slog.Handler
 }
 
-func (d *dynamic) resolve() slog.Handler {
-	h := d.fixed
-	if h == nil {
-		h = *base.Load()
+func (d *dynamic) root() slog.Handler {
+	if d.fixed != nil {
+		return d.fixed
+	}
+	return *base.Load()
+}
+
+func (d *dynamic) resolve(ctx context.Context) slog.Handler {
+	h := d.root()
+	var ids []slog.Attr
+	if id := RequestID(ctx); id != "" {
+		ids = append(ids, slog.String("request_id", id))
+	}
+	if id := TraceID(ctx); id != "" {
+		ids = append(ids, slog.String("trace_id", id))
+	}
+	if len(ids) > 0 {
+		h = h.WithAttrs(ids)
 	}
 	if d.name != "" {
 		h = h.WithAttrs([]slog.Attr{slog.String("logger", d.name)})
@@ -30,17 +45,27 @@ func (d *dynamic) resolve() slog.Handler {
 }
 
 func (d *dynamic) Enabled(ctx context.Context, l slog.Level) bool {
-	return d.resolve().Enabled(ctx, l)
+	return d.root().Enabled(ctx, l)
 }
 
 func (d *dynamic) Handle(ctx context.Context, r slog.Record) error {
-	if id := RequestID(ctx); id != "" {
-		r.AddAttrs(slog.String("request_id", id))
+	if RequestID(ctx) != "" || TraceID(ctx) != "" {
+		r = withoutIDs(r)
 	}
-	if id := TraceID(ctx); id != "" {
-		r.AddAttrs(slog.String("trace_id", id))
-	}
-	return d.resolve().Handle(ctx, r)
+	return d.resolve(ctx).Handle(ctx, r)
+}
+
+// withoutIDs returns r without the attributes named request_id or
+// trace_id, which the context's IDs replace.
+func withoutIDs(r slog.Record) slog.Record {
+	out := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key != "request_id" && a.Key != "trace_id" {
+			out.AddAttrs(a)
+		}
+		return true
+	})
+	return out
 }
 
 func (d *dynamic) WithAttrs(attrs []slog.Attr) slog.Handler {

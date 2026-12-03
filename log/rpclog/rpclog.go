@@ -12,16 +12,20 @@
 //
 // An access record carries the procedure, the code, the duration, the
 // request ID and the principal. It never carries a request or response
-// body, a header value or a query value.
+// body, a header value or a query value. It does carry the text of an
+// internal or unauthenticated error's cause, as Recover's record carries
+// a panic's value, so a handler never puts a secret in an error. An HTTP
+// record carries the path, so a route never puts a secret in one.
 package rpclog
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"runtime/debug"
 	"sync"
@@ -58,14 +62,23 @@ type notes struct {
 
 type notesKey struct{}
 
-// Note adds attrs to the access record of ctx's call. Outside a call it
-// does nothing.
+// reserved are the access record's own keys, which Note can't set.
+var reserved = map[string]bool{
+	"procedure": true, "code": true, "cause": true, "duration_ms": true, "request_id": true, "trace_id": true, "principal": true,
+	"method": true, "path": true, "status": true,
+}
+
+// Note adds attrs to the access record of ctx's call, leaving out any
+// that would set one of the record's own keys. Outside a call it does
+// nothing.
 func Note(ctx context.Context, attrs ...slog.Attr) {
 	if n, ok := ctx.Value(notesKey{}).(*notes); ok {
 		n.mu.Lock()
 		defer n.mu.Unlock()
 		for _, a := range attrs {
-			n.attrs = append(n.attrs, a)
+			if !reserved[a.Key] {
+				n.attrs = append(n.attrs, a)
+			}
 		}
 	}
 }
@@ -103,16 +116,34 @@ func (n *notes) record(args []any) []any {
 
 // Access logs one info record per call, when it ends: for a server
 // stream, when the stream does. Only an internal or unauthenticated call
-// adds its cause, which the caller never sees: an error that isn't a
-// *connect.Error reaches the caller as rpcerror.From makes it, internal
-// with a fixed message.
+// adds its cause, which the caller never sees. An error that isn't a
+// *connect.Error reaches the caller as rpcerror.From makes it: canceled,
+// deadline_exceeded, or internal with a fixed message. A call that panics
+// past Recover, as http.ErrAbortHandler does, is logged with code aborted
+// and panic=true, and panics on.
 func Access(opts ...Option) connect.ServerInterceptor {
 	c := configure(opts)
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 			start := time.Now()
 			ctx, n := begin(ctx)
+			done := false
+			defer func() {
+				if done {
+					return
+				}
+				p := recover()
+				args := []any{
+					slog.String("procedure", spec.Procedure),
+					slog.String("code", connect.CodeAborted.String()),
+					slog.Int64("duration_ms", time.Since(start).Milliseconds()),
+					slog.Bool("panic", true),
+				}
+				c.logger.Info(ctx, "rpc", n.record(args)...)
+				panic(p)
+			}()
 			err := next(ctx, spec, stream)
+			done = true
 			code := "ok"
 			args := []any{slog.String("procedure", spec.Procedure)}
 			var ce *connect.Error
@@ -162,6 +193,10 @@ func Recover(opts ...Option) connect.ServerInterceptor {
 // HTTPAccess logs one access record per request to next, with its method,
 // path, status, duration and request ID, and the principal SetPrincipal
 // names. It never logs the query, a header or a body.
+//
+// A handler that panics is logged with panic=true and status 500, and the
+// panic goes on to net/http, which logs its value and stack; a panic with
+// http.ErrAbortHandler is logged as the status sent so far.
 func HTTPAccess(next http.Handler, opts ...Option) http.Handler {
 	c := configure(opts)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -174,7 +209,8 @@ func HTTPAccess(next http.Handler, opts ...Option) http.Handler {
 				status = http.StatusOK
 			}
 			p := recover()
-			if p != nil && !errors.Is(asError(p), http.ErrAbortHandler) {
+			abort := p == http.ErrAbortHandler //nolint:errorlint // net/http compares this exact value
+			if p != nil && !abort {
 				status = http.StatusInternalServerError
 			}
 			args := []any{
@@ -182,6 +218,9 @@ func HTTPAccess(next http.Handler, opts ...Option) http.Handler {
 				slog.String("path", r.URL.Path),
 				slog.Int("status", status),
 				slog.Int64("duration_ms", time.Since(start).Milliseconds()),
+			}
+			if p != nil && !abort {
+				args = append(args, slog.Bool("panic", true))
 			}
 			c.logger.Info(ctx, "http", n.record(args)...)
 			if p != nil {
@@ -192,22 +231,37 @@ func HTTPAccess(next http.Handler, opts ...Option) http.Handler {
 	})
 }
 
-func asError(p any) error {
-	err, _ := p.(error)
-	return err
-}
-
-// statusWriter records the status a handler sends.
+// statusWriter records the status a handler sends: the first final one,
+// or 101, which ends the response.
 type statusWriter struct {
 	http.ResponseWriter
 	status int
 }
 
 func (w *statusWriter) WriteHeader(status int) {
-	if w.status == 0 && status >= 200 {
+	if w.status == 0 && (status >= 200 || status == http.StatusSwitchingProtocols) {
 		w.status = status
 	}
 	w.ResponseWriter.WriteHeader(status)
+}
+
+// Flush sends what the handler has written, as http.Flusher.
+func (w *statusWriter) Flush() {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	_ = http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+// Hijack hands the connection to the handler, as http.Hijacker. The
+// access record logs status 101 for it, as the handler then owns the
+// response.
+func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	c, rw, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	if err == nil && w.status == 0 {
+		w.status = http.StatusSwitchingProtocols
+	}
+	return c, rw, err
 }
 
 func (w *statusWriter) Write(p []byte) (int, error) {
