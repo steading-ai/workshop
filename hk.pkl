@@ -1,0 +1,40 @@
+amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Builtins.pkl"
+
+// One step per check tool, so hk runs them concurrently and each only when a
+// file it covers is selected. There is no remote and no CI: `hk check --all`
+// is the whole check.
+local linters = new Mapping<String, Step> {
+    ["golangci-lint"] = Builtins.golangci_lint
+    ["go-vet"] = Builtins.go_vet
+    // Runs once proto/ holds files; until then nothing matches its glob.
+    ["buf-lint"] = Builtins.buf_lint
+    // .rumdl.toml holds the rules.
+    ["rumdl"] = Builtins.rumdl
+}
+
+hooks {
+    // The gate before a commit: the linters, then the unit specs.
+    ["pre-commit"] {
+        fix = false
+        stash = "git"
+        steps {
+            ...linters
+            ["test-unit"] {
+                glob = List("**/*.go", "go.mod", "go.sum")
+                check = new CommandSpec {
+                    command = "go run github.com/onsi/ginkgo/v2/ginkgo -r --label-filter=unit"
+                    effect = "read"
+                }
+                depends = linters.keys.toList()
+            }
+        }
+    }
+    ["check"] {
+        steps = linters
+    }
+    ["fix"] {
+        fix = true
+        steps = linters
+    }
+}

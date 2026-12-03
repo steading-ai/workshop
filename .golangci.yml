@@ -1,0 +1,95 @@
+version: "2"
+
+run:
+  timeout: 5m
+  allow-parallel-runners: true
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - gocritic
+    - misspell
+    - revive
+    - unconvert
+    - unparam
+  settings:
+    revive:
+      rules:
+        # Ginkgo and Gomega are written as a DSL; every other dot import is
+        # still refused.
+        - name: dot-imports
+          arguments:
+            - allowed-packages:
+                - github.com/onsi/ginkgo/v2
+                - github.com/onsi/gomega
+    # The package boundaries in docs/adr/0001-repository.md. Each rule names
+    # the requirement it enforces in docs/requirements.md.
+    depguard:
+      rules:
+        # WR1: only the standard library, Workshop itself and the dependency
+        # allowlist in docs/adr/0001-repository.md. Adding a module means
+        # amending that ADR first.
+        allowlist:
+          list-mode: strict
+          files:
+            - $all
+          allow:
+            - $gostd
+            - github.com/steading-ai/workshop
+            - connectrpc.com/connect
+            - google.golang.org/protobuf
+            - google.golang.org/genproto/googleapis/api
+            - github.com/spf13/cobra
+            - github.com/spf13/pflag
+            - github.com/modelcontextprotocol/go-sdk
+            - github.com/aws/aws-sdk-go-v2
+            - github.com/aws/aws-lambda-go
+            - github.com/onsi/ginkgo/v2
+            - github.com/onsi/gomega
+            - golang.org/x/mod
+            - github.com/pelletier/go-toml/v2
+        # WR1: AWS clients are heavy and only two leaf packages need them.
+        aws-only-in-leaves:
+          files:
+            - $all
+            - "!**/idempotency/dynamostore/**"
+            - "!**/lambdahttp/**"
+          deny:
+            - pkg: github.com/aws/aws-sdk-go-v2
+              desc: only idempotency/dynamostore and lambdahttp may use the AWS SDK (docs/adr/0001-repository.md)
+            - pkg: github.com/aws/aws-lambda-go
+              desc: only lambdahttp may use aws-lambda-go (docs/adr/0001-repository.md)
+        # WR1: the MCP SDK belongs to the two MCP packages.
+        mcp-only-in-leaves:
+          files:
+            - $all
+            - "!**/mcpserver/**"
+            - "!**/surface/surfacemcp/**"
+          deny:
+            - pkg: github.com/modelcontextprotocol/go-sdk
+              desc: only mcpserver and surface/surfacemcp may use the MCP SDK (docs/adr/0001-repository.md)
+        # WR12: the engine stands alone, so another organisation could use it.
+        groundskeeper-isolation:
+          list-mode: lax
+          files:
+            - "**/groundskeeper/**"
+          allow:
+            - github.com/steading-ai/workshop/groundskeeper
+          deny:
+            - pkg: github.com/steading-ai/workshop
+              desc: groundskeeper/ imports no Workshop package outside groundskeeper/ (WR12)
+        # WR3: specs use Ginkgo and Gomega; only the generated suite file
+        # bridges to `go test`.
+        no-testing-in-specs:
+          files:
+            - "**/*_test.go"
+            - "!**/*_suite_test.go"
+          deny:
+            - pkg: testing
+              desc: specs use Ginkgo and Gomega; only *_suite_test.go imports testing
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
