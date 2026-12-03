@@ -1,13 +1,14 @@
 # API conventions
 
-Rules for authors of proto files whose services Workshop turns into CLI commands and MCP tools. `docs/adr/0002-api-conventions.md` records why each rule was chosen and what renaming would break.
+Rules for authors of proto files whose services Workshop turns into CLI commands and MCP tools. `docs/adr/0002-api-conventions.md` records why each rule was chosen and what renaming would break. The shared options named here will live in package `steading.surface.v1`; until that package exists, these are the names it will define.
 
 ## Naming
 
-- **Methods** are `Get<Noun>` for one resource, `List<Nouns>` for a page of a collection, `Watch<Noun>` for a server-streaming read that follows changes, and an imperative verb for mutations (`CancelBuild`, `RetryJob`).
-- **MCP tools** are named by the generator: the method name in snake case, so `GetBuild` is the tool `get_build`. Don't name tools by hand. Two methods on one server that would produce the same tool name are refused.
+- **Methods** are `Get<Noun>` for one resource, `List<Nouns>` for a page of a collection, `Watch<Noun>` or `Watch<Nouns>` for a server-streaming read that follows changes, and an imperative verb for mutations (`CancelBuild`, `RetryJob`).
+- **MCP tools** are named by the generator: the method name in snake case, so `GetBuild` is the tool `get_build`, `GetCIRun` is `get_ci_run` and `ListS3Objects` is `list_s3_objects`. Don't name tools by hand. A derived name over 48 characters, or two methods on one server that derive the same name, are refused.
 - **Identifiers** are plain strings named for what they identify, such as `build_id`. Don't use hierarchical resource names.
-- **The shared options** are in package `steading.surface.v1` (`proto/steading/surface/v1/`), with extension numbers 50800–50899.
+- **Responses** wrap the resource (`GetBuildResponse { Build build = 1; }`) rather than returning it bare.
+- **The shared options** will be in package `steading.surface.v1` (`proto/steading/surface/v1/`), with extension numbers 50800–50899: `(steading.surface.v1.method)` on methods and `(steading.surface.v1.field)` on fields.
 
 ## Fields
 
@@ -17,28 +18,31 @@ Rules for authors of proto files whose services Workshop turns into CLI commands
 ## Pagination
 
 - A `List` request has `int32 page_size` and `string page_token`; the response has `string next_page_token`, empty on the last page.
-- `page_size` 0 means the server's default. A larger value than the maximum is clamped to the maximum, never refused. Declare the maximum on the field with the page-size option from `steading.surface.v1`, so the runtimes can tell the caller a page was clamped.
+- `page_size` 0 means the server's default. A larger value than the maximum is clamped to the maximum, never refused.
+- Declare the maximum on `page_size` with `(steading.surface.v1.field).max_page_size`. The server clamps through Workshop's helper, which reads the same declaration, and the CLI and MCP runtimes use it to tell the caller a page was clamped.
 - Page tokens are opaque and valid only with the same filter.
 
 ## Streams and resume cursors
 
-- A `Watch` request takes `string after`, a cursor from an earlier stream, and resumes just after it. Empty means from the start, or from now where the method's comment says so.
+- A `Watch` request takes `string after`, a cursor from an earlier stream, and resumes just after it. Empty starts from the beginning.
 - Every streamed message carries `string cursor`, its position.
 - A cursor is not a page token: never accept one where the other is expected.
+- The CLI streams `Watch` methods. They are not MCP tools unless the method opts in; an opted-in tool collects messages up to a count or time limit and returns them with the last `cursor`, to pass as `after` on the next call.
 
 ## Mutations
 
-- Every mutating request has `string request_id`. A repeat with the same `request_id` and the same request returns the original response. The same `request_id` with a different request is refused as key-reused.
-- Callers may omit `request_id`: the CLI and MCP runtimes mint a UUIDv4, send it, and return it with the result so a retry can reuse it.
-- Mark a mutation destructive when its effect can't be undone or replayed, such as terminating an execution environment or cancelling running work. A reversible or replayable mutation is not destructive. The generator maps this to MCP's `destructiveHint`.
+- Every mutating request has `string request_id`. A repeat by the same principal with the same `request_id` and the same request returns the original response. The same `request_id` with a different request is refused as key-reused. Never log it.
+- Callers may omit `request_id`: the CLI and MCP runtimes mint a UUIDv4, reuse it for their own retries within the call, and return it (in the MCP result's structured content, and in the CLI's JSON output or on stderr). An agent retrying after a timeout must pass the returned `request_id` back, or the mutation may run twice.
+- Mark a method destructive with `(steading.surface.v1.method).destructive = true` when it destroys state that can't be recovered: terminating an execution environment, cancelling running work, deleting data. A method that only adds (retrying a job keeps the old attempt) or whose effect can be reversed is not destructive.
+- The generator sets MCP annotations on every tool: `readOnlyHint: true` for `Get`, `List` and `Watch`; otherwise `readOnlyHint: false` and `destructiveHint` from the option, false unless set.
 
 ## Errors
 
-Errors carry an upper-snake-case reason (`BUILD_NOT_FOUND`), the domain of the API that raised it, and metadata, in the shape of `google.rpc.ErrorInfo`, through Workshop's shared error detail. Clients branch on the reason, never on the message.
+Errors carry an upper-snake-case reason (`BUILD_NOT_FOUND`), the domain of the API that raised it, metadata, and a `next_step` telling the caller what to do, in the shape of `google.rpc.ErrorInfo`, through Workshop's shared error detail. Clients branch on the reason, never on the message.
 
 ## Example
 
-One service showing a `Get`, a paged `List`, a mutation with `request_id` and a `Watch` with a resume cursor:
+One service showing a `Get`, a paged `List`, a mutation with `request_id` and a `Watch` with a resume cursor. It uses only `google.api.field_behavior`, so it lints before `steading.surface.v1` exists; the comments say where the shared options go.
 
 ```proto
 syntax = "proto3";
@@ -53,9 +57,10 @@ service BuildService {
   rpc GetBuild(GetBuildRequest) returns (GetBuildResponse);
   // ListBuilds returns builds, newest first, one page at a time. Tool: list_builds.
   rpc ListBuilds(ListBuildsRequest) returns (ListBuildsResponse);
-  // CancelBuild cancels a build and its running jobs. Destructive: running work is lost. Tool: cancel_build.
+  // CancelBuild cancels a build and its running jobs. Tool: cancel_build.
+  // Destructive, because running work is lost: set (steading.surface.v1.method).destructive = true.
   rpc CancelBuild(CancelBuildRequest) returns (CancelBuildResponse);
-  // WatchBuild streams a build's events as they happen. Tool: watch_build.
+  // WatchBuild streams a build's events as they happen. Not an MCP tool unless it opts in.
   rpc WatchBuild(WatchBuildRequest) returns (stream WatchBuildResponse);
 }
 
@@ -86,6 +91,7 @@ message ListBuildsRequest {
   // pipeline_slug, when set, keeps only that pipeline's builds.
   string pipeline_slug = 1;
   // page_size is the most builds to return; 0 means the default, and larger than the maximum is clamped.
+  // Declare the maximum with (steading.surface.v1.field).max_page_size.
   int32 page_size = 2;
   // page_token is a next_page_token from an earlier call with the same filter.
   string page_token = 3;
