@@ -10,7 +10,16 @@
 // Request bodies reach the handler exactly as API Gateway delivered them,
 // base64-decoded when flagged and never decompressed, so a gzip body
 // arrives as gzip bytes with its Content-Encoding. Each request's context
-// carries the Lambda and API Gateway request IDs; see RequestIDs.
+// carries the Lambda and API Gateway request IDs; see RequestIDs. An event
+// that can't be turned into a request, such as a body flagged base64 that
+// isn't, is answered 400 without calling the handler.
+//
+// Responses follow net/http's server: a 1xx status other than 101 is
+// informational and dropped, and a response with no Content-Type gets one
+// sniffed from its first bytes. API Gateway refuses a streamed response
+// whose metadata, the status and headers, exceeds 16 KB; RESTStream doesn't
+// check. A REST API's path is the event's path, which under a custom
+// domain's base path mapping includes that base path.
 //
 // Streaming is unverified end to end. The Lambda custom runtime
 // documentation lists a Lambda-Runtime-Function-Response-Mode: streaming
@@ -26,8 +35,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -67,7 +78,7 @@ func (r request) build(ctx context.Context) (*http.Request, error) {
 	if r.base64 {
 		var err error
 		if body, err = base64.StdEncoding.DecodeString(r.body); err != nil {
-			return nil, err
+			return nil, errors.New("the body is flagged base64 but isn't")
 		}
 	}
 	target := r.rawPath
@@ -77,12 +88,19 @@ func (r request) build(ctx context.Context) (*http.Request, error) {
 	if r.rawQuery != "" {
 		target += "?" + r.rawQuery
 	}
-	req, err := http.NewRequestWithContext(withRequestIDs(ctx, r.gatewayID), r.method, target, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(withRequestIDs(ctx, r.gatewayID), r.method, "/", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
+	// As net/http's server does: a request target is a path, so a leading
+	// // starts the path, not a host.
+	if req.URL, err = url.ParseRequestURI(target); err != nil {
+		return nil, errors.New("the path isn't a request target")
+	}
 	req.Header = r.header
 	req.Host = r.header.Get("Host")
+	r.header.Del("Host")
+
 	req.ContentLength = int64(len(body))
 	req.RequestURI = target
 	if r.sourceIP != "" {
@@ -104,10 +122,27 @@ func newRecorder() *recorder { return &recorder{header: http.Header{}} }
 func (r *recorder) Header() http.Header { return r.header }
 
 func (r *recorder) WriteHeader(status int) {
-	if r.status == 0 {
+	if r.status == 0 && !informational(status) {
 		r.status = status
 	}
 }
+
+// informational reports a 1xx status that doesn't end a response, which
+// net/http's server sends ahead of it and these adapters drop.
+func informational(status int) bool {
+	return status >= 100 && status < 200 && status != http.StatusSwitchingProtocols
+}
+
+// sniff sets a missing Content-Type from the body's first bytes, as
+// net/http's server does.
+func sniff(header http.Header, body []byte) {
+	if _, ok := header["Content-Type"]; !ok && len(body) > 0 && header.Get("Content-Encoding") == "" {
+		header.Set("Content-Type", http.DetectContentType(body))
+	}
+}
+
+// badRequest is the response to an event that isn't a valid request.
+const badRequest = "lambdahttp: bad request: "
 
 func (r *recorder) Write(p []byte) (int, error) {
 	r.WriteHeader(http.StatusOK)

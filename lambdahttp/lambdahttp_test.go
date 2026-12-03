@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambdacontext"
@@ -120,11 +121,42 @@ var _ = Describe("HTTPAPI", Label("unit"), func() {
 		}
 	})
 
-	It("refuses a body flagged base64 that isn't", func() {
+	It("answers 400 without calling the handler for a body flagged base64 that isn't", func() {
 		e := fixture[events.APIGatewayV2HTTPRequest]("httpapi-post-gzip.json")
 		e.Body = "not base64!"
-		_, err := lambdahttp.HTTPAPI(http.NotFoundHandler())(invocation(), e)
-		Expect(err).To(HaveOccurred())
+		called := false
+		res, err := lambdahttp.HTTPAPI(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))(invocation(), e)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(called).To(BeFalse())
+		Expect(res.StatusCode).To(Equal(http.StatusBadRequest))
+		Expect(res.Body).To(ContainSubstring("flagged base64"))
+	})
+
+	It("reads a path starting with // as a path, not a host", func() {
+		var s seen
+		var path, host string
+		h := lambdahttp.HTTPAPI(recording(&s, func(_ http.ResponseWriter, r *http.Request) { path, host = r.URL.Path, r.URL.Host }))
+		e := fixture[events.APIGatewayV2HTTPRequest]("httpapi-get.json")
+		e.RawPath = "//evil.example/v3/jobs"
+		_, err := h(invocation(), e)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(path).To(Equal("//evil.example/v3/jobs"))
+		Expect(host).To(BeEmpty())
+		Expect(s.host).To(Equal("edge.example.com"))
+		Expect(s.header).NotTo(HaveKey("Host"))
+	})
+
+	It("drops a 1xx status other than 101, and sniffs a missing Content-Type", func() {
+		h := lambdahttp.HTTPAPI(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusEarlyHints)
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = w.Write([]byte("<html><body>hi</body></html>"))
+		}))
+		res, err := h(invocation(), fixture[events.APIGatewayV2HTTPRequest]("httpapi-get.json"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.StatusCode).To(Equal(http.StatusAccepted))
+		Expect(res.Headers).To(HaveKeyWithValue("Content-Type", "text/html; charset=utf-8"))
+		Expect(res.IsBase64Encoded).To(BeFalse())
 	})
 })
 
@@ -221,10 +253,57 @@ var _ = Describe("RESTStream", Label("unit"), func() {
 		Expect(out).To(HaveSuffix("x"))
 	})
 
-	It("fails the invocation when the handler panics before sending anything", func() {
+	It("fails the invocation when the handler panics before sending anything, naming the panic", func() {
 		h := lambdahttp.RESTStream(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") }))
 		_, err := h(invocation(), fixture[events.APIGatewayProxyRequest]("rest-proxy.json"))
-		Expect(err).To(MatchError(ContainSubstring("panicked")))
+		Expect(err).To(MatchError(ContainSubstring("panicked: boom")))
+	})
+
+	It("ends the body with an error when the handler exits its goroutine without returning", func() {
+		h := lambdahttp.RESTStream(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("partial"))
+			w.(http.Flusher).Flush()
+			runtime.Goexit()
+		}))
+		res, err := h(invocation(), fixture[events.APIGatewayProxyRequest]("rest-proxy.json"))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = io.ReadAll(res)
+		Expect(err).To(MatchError(ContainSubstring("without returning")))
+	})
+
+	It("cancels the request when the runtime closes the body", func() {
+		cancelled := make(chan struct{})
+		h := lambdahttp.RESTStream(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			<-r.Context().Done()
+			close(cancelled)
+		}))
+		res, err := h(invocation(), fixture[events.APIGatewayProxyRequest]("rest-proxy.json"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.Close()).To(Succeed())
+		Eventually(cancelled).Should(BeClosed())
+	})
+
+	It("answers 400 for a body flagged base64 that isn't", func() {
+		e := fixture[events.APIGatewayProxyRequest]("rest-proxy.json")
+		e.IsBase64Encoded, e.Body = true, "%%%"
+		res, err := lambdahttp.RESTStream(http.NotFoundHandler())(invocation(), e)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.StatusCode).To(Equal(http.StatusBadRequest))
+	})
+
+	It("sends repeated headers and Set-Cookie in the metadata, and ignores headers changed after it is sent", func() {
+		h := lambdahttp.RESTStream(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Add("Set-Cookie", "a=1")
+			w.Header().Add("Set-Cookie", "b=2")
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(http.StatusOK)
+			w.Header().Set("X-Late", "1")
+		}))
+		res, err := h(invocation(), fixture[events.APIGatewayProxyRequest]("rest-proxy.json"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.MultiValueHeaders).To(HaveKeyWithValue("Set-Cookie", []string{"a=1", "b=2"}))
+		Expect(res.MultiValueHeaders).NotTo(HaveKey("X-Late"))
 	})
 
 	It("ends the body with an error when the handler panics after sending the metadata", func() {

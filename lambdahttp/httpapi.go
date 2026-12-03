@@ -33,10 +33,11 @@ func HTTPAPI(h http.Handler) func(context.Context, events.APIGatewayV2HTTPReques
 			gatewayID: e.RequestContext.RequestID,
 		}.build(ctx)
 		if err != nil {
-			return events.APIGatewayV2HTTPResponse{}, err
+			return events.APIGatewayV2HTTPResponse{StatusCode: http.StatusBadRequest, Headers: map[string]string{"Content-Type": "text/plain; charset=utf-8"}, Body: badRequest + err.Error()}, nil
 		}
 		rec := newRecorder()
 		h.ServeHTTP(rec, req)
+		sniff(rec.header, rec.body.Bytes())
 		res := events.APIGatewayV2HTTPResponse{StatusCode: rec.code(), Headers: map[string]string{}}
 		for k, vs := range rec.header {
 			if k == "Set-Cookie" {
