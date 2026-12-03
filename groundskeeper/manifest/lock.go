@@ -2,11 +2,14 @@ package manifest
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"regexp"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -43,11 +46,32 @@ type LockedFile struct {
 // isn't 64 lowercase hex digits, and a path and section recorded twice are
 // errors, all reported together.
 func ParseLock(data []byte) (Lock, error) {
-	var l Lock
-	if err := decode(LockFileName, data, &l); err != nil {
+	// Decode classes as strings: Class is an integer kind, and a TOML
+	// integer would otherwise bypass its name.
+	var raw struct {
+		Foundation string `toml:"foundation"`
+		Version    string `toml:"version"`
+		Files      []struct {
+			Path      string `toml:"path"`
+			Class     string `toml:"class"`
+			Component string `toml:"component"`
+			Section   string `toml:"section"`
+			SHA256    string `toml:"sha256"`
+		} `toml:"files"`
+	}
+	if err := decode(LockFileName, data, &raw); err != nil {
 		return Lock{}, err
 	}
 	var errs []error
+	l := Lock{Foundation: raw.Foundation, Version: raw.Version}
+	for i, f := range raw.Files {
+		class, err := foundation.ParseClass(f.Class)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: files[%d] (%s): %w", LockFileName, i, f.Path, err))
+			class = 0
+		}
+		l.Files = append(l.Files, LockedFile{Path: f.Path, Class: class, Component: f.Component, Section: f.Section, SHA256: f.SHA256})
+	}
 	if l.Foundation == "" {
 		errs = append(errs, fmt.Errorf("%s: foundation is required", LockFileName))
 	}
@@ -58,11 +82,8 @@ func ParseLock(data []byte) (Lock, error) {
 	seen := map[key]bool{}
 	for i, f := range l.Files {
 		where := fmt.Sprintf("%s: files[%d] (%s)", LockFileName, i, f.Path)
-		if f.Path == "" || f.Path == "." || !fs.ValidPath(f.Path) {
+		if f.Path == "" || f.Path == "." || !utf8.ValidString(f.Path) || !fs.ValidPath(f.Path) {
 			errs = append(errs, fmt.Errorf("%s: path must be relative, slash-separated and inside the repository", where))
-		}
-		if !f.Class.Valid() {
-			errs = append(errs, fmt.Errorf("%s: class is required", where))
 		}
 		if f.Component == "" {
 			errs = append(errs, fmt.Errorf("%s: component is required", where))
@@ -98,6 +119,13 @@ func (l Lock) Marshal() []byte {
 		panic(fmt.Sprintf("manifest: encode lock: %v", err))
 	}
 	return out
+}
+
+// Digest returns the lowercase hex SHA-256 of content, the form a lock
+// records.
+func Digest(content []byte) string {
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
 }
 
 var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)

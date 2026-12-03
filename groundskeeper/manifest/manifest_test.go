@@ -117,6 +117,10 @@ var _ = Describe("Lock", Label("unit"), func() {
 		Expect(strings.Count(out, "section = ")).To(Equal(2))
 	})
 
+	It("digests content in the form the lock records", func() {
+		Expect(manifest.Digest([]byte("abc"))).To(Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+	})
+
 	It("parses a hand-written lock", func() {
 		l, err := manifest.ParseLock([]byte(validLock))
 		Expect(err).NotTo(HaveOccurred())
@@ -129,6 +133,9 @@ var _ = Describe("Lock", Label("unit"), func() {
 			Expect(err).To(MatchError(ContainSubstring(message)))
 		},
 		Entry("with an unknown key", strings.Replace(validLock, "component =", "owner = 'x'\ncomponent =", 1), "groundskeeper.lock:7: unknown key files.owner"),
+		Entry("with a numeric class", strings.Replace(validLock, "'managed'", "1", 1), "groundskeeper.lock:6:"),
+		Entry("with an empty class", strings.Replace(validLock, "'managed'", "''", 1), `unknown class ""`),
+		Entry("with a path that isn't UTF-8", strings.Replace(validLock, ".editorconfig", "\xff", 1), "groundskeeper.lock"),
 		Entry("with an unknown class", strings.Replace(validLock, "'managed'", "'owned'", 1), `unknown class "owned"`),
 		Entry("without a version", strings.Replace(validLock, "version = '1.2.0'\n", "", 1), "version is required"),
 		Entry("with a short digest", strings.Replace(validLock, digestA, "abc", 1), "64 lowercase hex digits"),
