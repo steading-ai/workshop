@@ -168,6 +168,18 @@ var _ = Describe("Run", Label("unit"), func() {
 		}
 	})
 
+	It("prints the version on stdout", func() {
+		root := tree(nil)
+		root.Version = "1.2.3"
+		r := run(root, false, "--version")
+		Expect(r.status).To(Equal(cli.ExitOK))
+		Expect(r.stdout).To(Equal("example version 1.2.3\n"))
+		Expect(r.stderr).To(BeEmpty())
+		root = tree(nil)
+		root.Version = "1.2.3"
+		Expect(run(root, false, "-v").stdout).To(Equal("example version 1.2.3\n"))
+	})
+
 	It("answers shell completion requests on stdout", func() {
 		r := run(tree(nil), false, "__complete", "thi")
 		Expect(r.status).To(Equal(cli.ExitOK))

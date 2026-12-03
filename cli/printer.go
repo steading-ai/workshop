@@ -208,13 +208,13 @@ func (p *Printer) mapEntries(b *strings.Builder, fd protoreflect.FieldDescriptor
 	width := 0
 	m.Range(func(k protoreflect.MapKey, v protoreflect.Value) bool {
 		entries = append(entries, entry{k, v})
-		width = max(width, len(text(k.String(), keyPunct)))
+		width = max(width, len(plain(k.String(), keyPunct)))
 		return true
 	})
 	slices.SortFunc(entries, func(a, b entry) int { return compareKeys(fd.MapKey().Kind(), a.key, b.key) })
 	val := fd.MapValue()
 	for _, e := range entries {
-		key := text(e.key.String(), keyPunct)
+		key := plain(e.key.String(), keyPunct)
 		if val.Message() != nil && !wellKnown(val.Message()) {
 			if err := p.nested(b, key, e.val.Message(), depth); err != nil {
 				return err
@@ -252,12 +252,12 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// text returns s as written when it is non-empty, every rune is printable,
+// plain returns s as written when it is non-empty, every rune is printable,
 // and it has no leading or trailing space and none of punct, which could be
 // mistaken for the rendering's own punctuation; otherwise it returns s
 // quoted, as Go writes a string literal. A value's punct is a comma and a
 // quote, which a list joins with; a map key's adds the colon after it.
-func text(s, punct string) string {
+func plain(s, punct string) string {
 	if s == "" || strings.TrimSpace(s) != s || strings.ContainsAny(s, punct) {
 		return strconv.Quote(s)
 	}
@@ -311,7 +311,7 @@ func single(fd protoreflect.FieldDescriptor, v protoreflect.Value) (string, erro
 	case protoreflect.BytesKind:
 		return base64.StdEncoding.EncodeToString(v.Bytes()), nil
 	case protoreflect.StringKind:
-		return text(v.String(), valuePunct), nil
+		return plain(v.String(), valuePunct), nil
 	case protoreflect.MessageKind, protoreflect.GroupKind:
 		data, err := codec.Marshal(v.Message().Interface())
 		if err != nil {

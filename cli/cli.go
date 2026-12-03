@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"text/template"
 
 	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
@@ -51,6 +52,10 @@ func (e *ExitError) Error() string {
 
 func (e *ExitError) Unwrap() error { return e.Err }
 
+// errDone ends a run that has already printed its answer, such as the
+// version.
+var errDone = errors.New("cli: done")
+
 // usageError is a mistake in how the command was invoked.
 type usageError struct{ err error }
 
@@ -82,8 +87,11 @@ func WithTerminal(isTerminal func(io.Writer) bool) Option {
 // defines one of them or their shorthands, and gives every command a
 // Printer, found with PrinterFrom.
 //
-// stdout carries only what commands print, help and shell completion;
-// cobra's own notices, such as a deprecation warning, go to stderr.
+// stdout carries only what commands print, help, the version and shell
+// completion. cobra's own notices, such as a deprecation warning, go to
+// stderr, ahead of any failure, so a command tree that marks a command or
+// flag deprecated gives up the guarantee that a failure's stderr is one
+// JSON object; the failure is still its last line.
 func Run(root *cobra.Command, args []string, stdin io.Reader, stdout, stderr io.Writer, opts ...Option) int {
 	p := &Printer{out: stdout, hooks: map[string]TextHook{}, isTerminal: isTerminal}
 	for _, opt := range opts {
@@ -104,6 +112,32 @@ func Run(root *cobra.Command, args []string, stdin io.Reader, stdout, stderr io.
 	pf := root.PersistentFlags()
 	pf.StringVarP(&p.mode, "output", "o", "", "output format: json or text; json when stdout isn't a terminal")
 	pf.BoolVarP(&p.quiet, "quiet", "q", false, "print nothing on success")
+	check := p.resolve
+	if version := root.Version; version != "" && root.Flags().Lookup("version") == nil {
+		// cobra prints the version on the writer it gives its notices, so
+		// Run declares the flag and prints the version itself.
+		root.Version = ""
+		var show bool
+		short := "v"
+		if root.Flags().ShorthandLookup(short) != nil || root.PersistentFlags().ShorthandLookup(short) != nil {
+			short = ""
+		}
+		root.Flags().BoolVarP(&show, "version", short, false, "version for "+root.Name())
+		check = func() error {
+			if err := p.resolve(); err != nil || !show {
+				return err
+			}
+			root.Version = version
+			t, err := template.New("version").Parse(root.VersionTemplate())
+			if err != nil {
+				return err
+			}
+			if err := t.Execute(stdout, root); err != nil {
+				return err
+			}
+			return errDone
+		}
+	}
 
 	if args == nil {
 		// cobra reads os.Args when given nil.
@@ -135,7 +169,7 @@ func Run(root *cobra.Command, args []string, stdin io.Reader, stdout, stderr io.
 			c.Args = helpTopic
 		}
 	}
-	wrapArgs(root, p)
+	wrapArgs(root, check)
 
 	err := root.ExecuteContext(context.WithValue(context.Background(), printerKey{}, p))
 	return exit(stderr, err)
@@ -181,13 +215,13 @@ func Reserve(root *cobra.Command) error {
 // command that only groups others a run that prints its help, since cobra
 // prints help and succeeds for a command with no run before it validates
 // arguments.
-func wrapArgs(c *cobra.Command, p *Printer) {
+func wrapArgs(c *cobra.Command, check func() error) {
 	if !c.Runnable() && c.HasSubCommands() {
 		c.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
 	}
 	validate := c.Args
 	c.Args = func(c *cobra.Command, args []string) error {
-		if err := p.resolve(); err != nil {
+		if err := check(); err != nil {
 			return err
 		}
 		var err error
@@ -203,12 +237,12 @@ func wrapArgs(c *cobra.Command, p *Printer) {
 		return nil
 	}
 	for _, sub := range c.Commands() {
-		wrapArgs(sub, p)
+		wrapArgs(sub, check)
 	}
 }
 
 func exit(stderr io.Writer, err error) int {
-	if err == nil {
+	if err == nil || errors.Is(err, errDone) {
 		return ExitOK
 	}
 	if ue, ok := errors.AsType[usageError](err); ok {
