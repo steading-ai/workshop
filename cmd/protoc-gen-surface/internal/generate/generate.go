@@ -109,6 +109,9 @@ type refusal struct {
 type generator struct {
 	plugin   *protogen.Plugin
 	refusals []refusal
+	// requests are the messages some method in the request takes as its
+	// request, filled on first use.
+	requests map[protoreflect.FullName]bool
 }
 
 func (g *generator) refuse(f *protogen.File, element protoreflect.FullName, format string, args ...any) {
@@ -360,15 +363,20 @@ func (g *generator) collisions(pk *pkg) {
 }
 
 // strayAnnotations refuses positional and max_page_size on a field of a
-// message no method of the file takes as its request, where nothing
-// would read them.
+// message no method of any file in the request takes as its request,
+// where nothing would read them.
 func (g *generator) strayAnnotations(f *protogen.File) {
-	requests := map[protoreflect.FullName]bool{}
-	for _, s := range f.Services {
-		for _, m := range s.Methods {
-			requests[m.Input.Desc.FullName()] = true
+	if g.requests == nil {
+		g.requests = map[protoreflect.FullName]bool{}
+		for _, file := range g.plugin.Files {
+			for _, s := range file.Services {
+				for _, m := range s.Methods {
+					g.requests[m.Input.Desc.FullName()] = true
+				}
+			}
 		}
 	}
+	requests := g.requests
 	var visit func(ms []*protogen.Message)
 	visit = func(ms []*protogen.Message) {
 		for _, m := range ms {
