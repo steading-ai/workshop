@@ -340,7 +340,7 @@ func enumValue(path string, e protoreflect.EnumDescriptor, data []byte) (protore
 				return protoreflect.ValueOfEnum(v.Number()), nil
 			}
 		}
-		return protoreflect.Value{}, errorf(path, "invalid value %q: want one of %s", s, strings.Join(legalEnumNames(e), ", "))
+		return protoreflect.Value{}, errorf(path, "invalid value %q: want one of %s", s, strings.Join(LegalEnumNames(e), ", "))
 	}
 	var n json.Number
 	if json.Unmarshal(data, &n) == nil {
@@ -350,9 +350,9 @@ func enumValue(path string, e protoreflect.EnumDescriptor, data []byte) (protore
 		if err == nil && (!e.IsClosed() || values.ByNumber(protoreflect.EnumNumber(i)) != nil) {
 			return protoreflect.ValueOfEnum(protoreflect.EnumNumber(i)), nil
 		}
-		return protoreflect.Value{}, errorf(path, "invalid value %s: want one of %s", n, strings.Join(legalEnumNames(e), ", "))
+		return protoreflect.Value{}, errorf(path, "invalid value %s: want one of %s", n, strings.Join(LegalEnumNames(e), ", "))
 	}
-	return protoreflect.Value{}, errorf(path, "want one of %s, got %s", strings.Join(legalEnumNames(e), ", "), kind(data))
+	return protoreflect.Value{}, errorf(path, "want one of %s, got %s", strings.Join(LegalEnumNames(e), ", "), kind(data))
 }
 
 func (d decoder) scalar(path string, fd protoreflect.FieldDescriptor, data []byte) (protoreflect.Value, error) {

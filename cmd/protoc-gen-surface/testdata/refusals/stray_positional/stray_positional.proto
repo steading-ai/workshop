@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package refusals.stray_positional;
+
+import "google/api/field_behavior.proto";
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/stray_positional";
+
+// StrayService has a request whose nested message sets positional.
+service StrayService {
+  // GetThing takes a request with a nested message.
+  rpc GetThing(GetThingRequest) returns (Empty);
+}
+
+// GetThingRequest holds a filter.
+message GetThingRequest {
+  // filter narrows the result.
+  Filter filter = 1;
+}
+
+// Filter is no method's request, so its positional is never read.
+message Filter {
+  // name is positional, uselessly.
+  string name = 1 [(steading.surface.v1.field).positional = 0];
+}
+
+// Empty is an empty message.
+message Empty {}

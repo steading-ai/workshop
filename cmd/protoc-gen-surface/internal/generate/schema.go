@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
-	"strings"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -188,16 +187,36 @@ func (s *schemas) singular(fd protoreflect.FieldDescriptor) *object {
 		if fd.Enum().FullName() == "google.protobuf.NullValue" {
 			return obj("type", "null")
 		}
-		names := legalEnumNames(fd.Enum())
-		if !s.input {
-			names = enumNames(fd.Enum())
+		if s.input {
+			return obj("type", "string", "enum", codec.LegalEnumNames(fd.Enum()))
 		}
-		return obj("type", "string", "enum", names)
+		// The codec writes a number an open enum doesn't name as a number.
+		return obj("anyOf", []any{
+			obj("type", "string", "enum", enumNames(fd.Enum())),
+			obj("type", "integer"),
+		})
 	}
-	return scalar(fd.Kind())
+	return s.scalar(fd.Kind())
 }
 
-func scalar(k protoreflect.Kind) *object {
+// scalar is the schema of a scalar value. The output form also admits the
+// strings the codec writes for a 64-bit integer a float64 can't hold
+// exactly (codec.MarshalNumeric) and for a float that isn't finite.
+func (s *schemas) scalar(k protoreflect.Kind) *object {
+	if !s.input {
+		switch k {
+		case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
+			return obj("type", []string{"integer", "string"}, "pattern", "^-?[0-9]+$")
+		case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
+			return obj("type", []string{"integer", "string"}, "minimum", 0, "pattern", "^[0-9]+$")
+		case protoreflect.FloatKind, protoreflect.DoubleKind:
+			return obj("anyOf", []any{obj("type", "number"), obj("enum", []string{"NaN", "Infinity", "-Infinity"})})
+		}
+	}
+	return scalarType(k)
+}
+
+func scalarType(k protoreflect.Kind) *object {
 	switch k {
 	case protoreflect.BoolKind:
 		return obj("type", "boolean")
@@ -231,7 +250,7 @@ var wrappers = map[protoreflect.FullName]protoreflect.Kind{
 // of a well-known type, or a reference to the message's definition.
 func (s *schemas) messageValue(md protoreflect.MessageDescriptor) *object {
 	if k, ok := wrappers[md.FullName()]; ok {
-		return scalar(k)
+		return s.scalar(k)
 	}
 	switch md.FullName() {
 	case "google.protobuf.Timestamp":
@@ -265,21 +284,6 @@ func enumNames(e protoreflect.EnumDescriptor) []string {
 	names := make([]string, values.Len())
 	for i := range values.Len() {
 		names[i] = codec.EnumName(values.Get(i))
-	}
-	return names
-}
-
-// legalEnumNames returns the short names a caller may send: all but a zero
-// value named *_UNSPECIFIED, which only stands for "not set".
-func legalEnumNames(e protoreflect.EnumDescriptor) []string {
-	var names []string
-	values := e.Values()
-	for i := range values.Len() {
-		v := values.Get(i)
-		if v.Number() == 0 && strings.HasSuffix(string(v.Name()), "_UNSPECIFIED") {
-			continue
-		}
-		names = append(names, codec.EnumName(v))
 	}
 	return names
 }

@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package refusals.stream_bound_not_tool;
+
+import "google/api/field_behavior.proto";
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/stream_bound_not_tool";
+
+// QuietService bounds a stream that is no tool.
+service QuietService {
+  option (steading.surface.v1.service) = {mcp_mode: MCP_MODE_OPT_IN};
+
+  // WatchThing sets stream_bound but never becomes a tool.
+  rpc WatchThing(Empty) returns (stream Empty) {
+    option (steading.surface.v1.method) = {stream_bound: 10};
+  }
+}
+
+// Empty is an empty message.
+message Empty {}

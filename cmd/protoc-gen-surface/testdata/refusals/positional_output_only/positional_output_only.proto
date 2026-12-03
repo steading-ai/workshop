@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package refusals.positional_output_only;
+
+import "google/api/field_behavior.proto";
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/positional_output_only";
+
+// OutputService makes an OUTPUT_ONLY field positional.
+service OutputService {
+  // GetThing has an output-only positional.
+  rpc GetThing(GetThingRequest) returns (Empty);
+}
+
+// GetThingRequest has an OUTPUT_ONLY field at positional 0.
+message GetThingRequest {
+  // id is set only by the server.
+  string id = 1 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (steading.surface.v1.field).positional = 0
+  ];
+}
+
+// Empty is an empty message.
+message Empty {}

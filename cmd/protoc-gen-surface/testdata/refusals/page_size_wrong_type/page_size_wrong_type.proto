@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package refusals.page_size_wrong_type;
+
+import "google/api/field_behavior.proto";
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/page_size_wrong_type";
+
+// WideService declares a page maximum on an int64 page_size.
+service WideService {
+  // ListThings has an int64 page_size.
+  rpc ListThings(ListThingsRequest) returns (Empty);
+}
+
+// ListThingsRequest has an int64 page_size with a maximum.
+message ListThingsRequest {
+  // page_size is the most things to return.
+  int64 page_size = 1 [(steading.surface.v1.field).max_page_size = 10];
+}
+
+// Empty is an empty message.
+message Empty {}

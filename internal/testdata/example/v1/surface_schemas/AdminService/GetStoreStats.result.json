@@ -6,12 +6,27 @@
   "properties": {
     "total_bytes": {
       "description": "total_bytes is the store's size.",
-      "type": "integer",
-      "minimum": 0
+      "type": [
+        "integer",
+        "string"
+      ],
+      "minimum": 0,
+      "pattern": "^[0-9]+$"
     },
     "ratio": {
       "description": "ratio is the share of the store in use.",
-      "type": "number"
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "NaN",
+            "Infinity",
+            "-Infinity"
+          ]
+        }
+      ]
     }
   }
 }

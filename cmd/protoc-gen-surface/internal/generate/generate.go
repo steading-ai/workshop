@@ -19,7 +19,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/pluginpb"
 
+	"github.com/steading-ai/workshop/codec"
 	surfacev1 "github.com/steading-ai/workshop/gen/steading/surface/v1"
 	"github.com/steading-ai/workshop/surface"
 )
@@ -33,6 +35,9 @@ const schemaDir = "surface_schemas"
 
 // Generate writes the surface of every file to generate that has services.
 func Generate(p *protogen.Plugin) error {
+	p.SupportedFeatures = uint64(pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL | pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS)
+	p.SupportedEditionsMinimum = descriptorpb.Edition_EDITION_PROTO2
+	p.SupportedEditionsMaximum = descriptorpb.Edition_EDITION_2023
 	g := &generator{plugin: p}
 	var pkgs []*pkg
 	byPath := map[protogen.GoImportPath]*pkg{}
@@ -46,6 +51,9 @@ func Generate(p *protogen.Plugin) error {
 			byPath[f.GoImportPath] = pk
 			pkgs = append(pkgs, pk)
 		}
+		if dir := path.Dir(f.GeneratedFilenamePrefix); dir != pk.dir {
+			g.refuse(f, f.Desc.FullName(), "is generated into %s, but other files of Go package %s are generated into %s; one package's schemas must share a directory", dir, f.GoImportPath, pk.dir)
+		}
 		ff := &file{f: f}
 		pk.files = append(pk.files, ff)
 		if f.Desc.SourceLocations().Len() == 0 {
@@ -55,6 +63,7 @@ func Generate(p *protogen.Plugin) error {
 		for _, s := range f.Services {
 			ff.services = append(ff.services, g.service(f, s))
 		}
+		g.strayAnnotations(f)
 	}
 	for _, pk := range pkgs {
 		g.collisions(pk)
@@ -134,7 +143,7 @@ func (g *generator) service(f *protogen.File, s *protogen.Service) *service {
 	return sv
 }
 
-var commandWord = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+var commandWord = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
 func (g *generator) method(f *protogen.File, s *protogen.Service, mode surface.MCPMode, m *protogen.Method) *method {
 	el := m.Desc.FullName()
@@ -175,7 +184,7 @@ func (g *generator) method(f *protogen.File, s *protogen.Service, mode surface.M
 		if seen[c] {
 			g.refuse(f, el, "claims command path %q twice", c)
 		} else {
-			g.refuse(f, el, "command path %q isn't lower-case words of letters, digits and hyphens separated by single spaces", c)
+			g.refuse(f, el, "command path %q isn't lower-case words separated by single spaces, each letters and digits joined by single hyphens", c)
 		}
 	}
 
@@ -189,7 +198,13 @@ func (g *generator) method(f *protogen.File, s *protogen.Service, mode surface.M
 	default:
 		tool = mode == surface.MCPModeAll && sm.Stream == surface.Unary
 	}
+	if !tool && sm.StreamBound > 0 && sm.Stream == surface.ServerStream {
+		g.refuse(f, el, "sets stream_bound but isn't an MCP tool, the only reader of it")
+	}
 	if tool {
+		if sm.Stream == surface.ServerStream && (!stringField(m.Output.Desc, "cursor") || !stringField(m.Input.Desc, "after")) {
+			g.refuse(f, el, "is a server-streaming tool, so its request needs a string field after and its response a string field cursor to resume from")
+		}
 		switch {
 		case sm.Stream == surface.ClientStream || sm.Stream == surface.BidiStream:
 			g.refuse(f, el, "is exposed to MCP but streams its requests, which one tool call can't")
@@ -219,8 +234,14 @@ func (g *generator) inputs(f *protogen.File, m *protogen.Method, sm *surface.Met
 		if fopts.GetMaxPageSize() < 0 {
 			g.refuse(f, el, "sets max_page_size %d; it must be positive, or 0 for no maximum", fopts.GetMaxPageSize())
 		}
-		if name == "page_size" && fd.Desc.Kind() == protoreflect.Int32Kind {
-			sm.PageSize = &surface.PageSize{Field: name, Max: fopts.GetMaxPageSize()}
+		if name == "page_size" {
+			if fd.Desc.Kind() != protoreflect.Int32Kind || fd.Desc.IsList() {
+				if fopts.GetMaxPageSize() != 0 {
+					g.refuse(f, el, "sets max_page_size, but page_size must be a singular int32 to take it")
+				}
+			} else {
+				sm.PageSize = &surface.PageSize{Field: name, Max: fopts.GetMaxPageSize()}
+			}
 		}
 		if name == "request_id" && fd.Desc.Kind() == protoreflect.StringKind && !fd.Desc.IsList() {
 			sm.RequestIDField = name
@@ -280,10 +301,21 @@ func (g *generator) collisions(pk *pkg) {
 		el protoreflect.FullName
 	}
 	commands := map[string][]claim{}
-	tools := map[string][]claim{}
-	var commandOrder, toolOrder []string
+	var commandOrder []string
+	report := func(what, key string, claims []claim) {
+		names := make([]string, len(claims))
+		for i, c := range claims {
+			names[i] = string(c.el)
+			if c.f != claims[0].f {
+				names[i] += " (" + c.f.Desc.Path() + ")"
+			}
+		}
+		g.refuse(claims[0].f, claims[0].el, "%s %q is claimed by %d methods: %s", what, key, len(claims), strings.Join(names, ", "))
+	}
 	for _, ff := range pk.files {
 		for _, sv := range ff.services {
+			tools := map[string][]claim{}
+			var toolOrder []string
 			for _, m := range sv.methods {
 				c := claim{ff.f, m.m.Desc.FullName()}
 				for _, path := range m.surface.Commands {
@@ -302,25 +334,62 @@ func (g *generator) collisions(pk *pkg) {
 					tools[name] = append(tools[name], c)
 				}
 			}
+			// A service is one MCP server, so its tool names must differ.
+			for _, name := range toolOrder {
+				if len(tools[name]) > 1 {
+					report("tool name", name, tools[name])
+				}
+			}
 		}
-	}
-	report := func(what, key string, claims []claim) {
-		names := make([]string, len(claims))
-		for i, c := range claims {
-			names[i] = string(c.el)
-		}
-		g.refuse(claims[0].f, claims[0].el, "%s %q is claimed by %d methods: %s", what, key, len(claims), strings.Join(names, ", "))
 	}
 	for _, path := range commandOrder {
 		if len(commands[path]) > 1 {
 			report("command path", path, commands[path])
 		}
 	}
-	for _, name := range toolOrder {
-		if len(tools[name]) > 1 {
-			report("tool name", name, tools[name])
+	// A path that runs a method can't also lead to other commands.
+	for _, path := range commandOrder {
+		for _, other := range commandOrder {
+			if strings.HasPrefix(other, path+" ") {
+				c := commands[path][0]
+				g.refuse(c.f, c.el, "command path %q runs a method and also leads to command %q", path, other)
+				break
+			}
 		}
 	}
+}
+
+// strayAnnotations refuses positional and max_page_size on a field of a
+// message no method of the file takes as its request, where nothing
+// would read them.
+func (g *generator) strayAnnotations(f *protogen.File) {
+	requests := map[protoreflect.FullName]bool{}
+	for _, s := range f.Services {
+		for _, m := range s.Methods {
+			requests[m.Input.Desc.FullName()] = true
+		}
+	}
+	var visit func(ms []*protogen.Message)
+	visit = func(ms []*protogen.Message) {
+		for _, m := range ms {
+			if !requests[m.Desc.FullName()] {
+				for _, fd := range m.Fields {
+					fopts, _ := proto.GetExtension(fd.Desc.Options(), surfacev1.E_Field).(*surfacev1.FieldSurface)
+					if fopts != nil && (fopts.Positional != nil || fopts.GetMaxPageSize() != 0) {
+						g.refuse(f, fd.Desc.FullName(), "sets positional or max_page_size, but its message is no method's request, so nothing reads them")
+					}
+				}
+			}
+			visit(m.Messages)
+		}
+	}
+	visit(f.Messages)
+}
+
+// stringField reports whether md has a singular string field called name.
+func stringField(md protoreflect.MessageDescriptor, name protoreflect.Name) bool {
+	fd := md.Fields().ByName(name)
+	return fd != nil && fd.Kind() == protoreflect.StringKind && !fd.IsList()
 }
 
 func streamKind(m protoreflect.MethodDescriptor) surface.StreamKind {
@@ -372,7 +441,7 @@ func flag(fd *protogen.Field) surface.Flag {
 		fl.Type = surface.FlagJSON
 	case d.Kind() == protoreflect.EnumKind:
 		fl.Type = surface.FlagEnum
-		fl.Enum = legalEnumNames(d.Enum())
+		fl.Enum = codec.LegalEnumNames(d.Enum())
 	case d.Kind() == protoreflect.MessageKind || d.Kind() == protoreflect.GroupKind:
 		fl.Type = messageFlagType(d.Message())
 	default:
@@ -439,11 +508,15 @@ func prose(s string) string {
 	return strings.Join(paras, "\n\n")
 }
 
-// summary is the first sentence of a description.
+// summary is the first sentence of a description: up to a full stop
+// followed by a space and a capital letter, so "e.g. a thing" doesn't end
+// it.
 func summary(description string) string {
 	first, _, _ := strings.Cut(description, "\n\n")
-	if i := strings.Index(first, ". "); i >= 0 {
-		return first[:i+1]
+	for i := 0; i+2 < len(first); i++ {
+		if first[i] == '.' && first[i+1] == ' ' && first[i+2] >= 'A' && first[i+2] <= 'Z' {
+			return first[:i+1]
+		}
 	}
 	return first
 }

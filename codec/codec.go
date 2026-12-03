@@ -126,9 +126,9 @@ func isUpper(r rune) bool { return r >= 'A' && r <= 'Z' }
 func isLower(r rune) bool { return r >= 'a' && r <= 'z' }
 func isDigit(r rune) bool { return r >= '0' && r <= '9' }
 
-// legalEnumNames returns the short names a caller may send, leaving out a
+// LegalEnumNames returns the short names a caller may send, leaving out a
 // zero value named *_UNSPECIFIED, which only stands for "not set".
-func legalEnumNames(e protoreflect.EnumDescriptor) []string {
+func LegalEnumNames(e protoreflect.EnumDescriptor) []string {
 	var names []string
 	values := e.Values()
 	for i := range values.Len() {

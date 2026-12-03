@@ -62,13 +62,7 @@ var _ = Describe("Generation", Label("unit"), func() {
 		for _, f := range first.GetFile() {
 			data, err := os.ReadFile(filepath.Join(golden, f.GetName()))
 			Expect(err).NotTo(HaveOccurred(), "golden file %s", f.GetName())
-			got, want := f.GetContent(), string(data)
-			if strings.HasSuffix(f.GetName(), ".go") {
-				// protogen formats generated Go only when buf runs it as a
-				// plugin; compare the code alone.
-				got, want = squash(got), squash(want)
-			}
-			Expect(got).To(Equal(want), f.GetName())
+			Expect(f.GetContent()).To(Equal(string(data)), f.GetName())
 		}
 	})
 
@@ -86,11 +80,6 @@ var _ = Describe("Generation", Label("unit"), func() {
 		)))
 	})
 })
-
-// squash drops the whitespace gofmt aligns, so code compares as tokens.
-func squash(s string) string {
-	return strings.Join(strings.Fields(s), " ")
-}
 
 var _ = DescribeTable("Refusals", Label("unit"),
 	func(name string, wants ...string) {
@@ -111,9 +100,27 @@ var _ = DescribeTable("Refusals", Label("unit"),
 		"refusals.command_path_twice.ThingService.GetThing", "refusals.command_path_twice.ThingService.FetchThing"),
 	Entry("a stream exposed to MCP without stream_bound", "stream_unbounded",
 		"refusals.stream_unbounded.WatchService.WatchThing: is a server-streaming method exposed to MCP without stream_bound"),
-	Entry("two methods deriving one tool name", "tool_name_collision",
-		`tool name "get_thing" is claimed by 2 methods`,
-		"refusals.tool_name_collision.FirstService.GetThing", "refusals.tool_name_collision.SecondService.GetThing"),
+	Entry("two methods of one service deriving one tool name", "tool_name_collision",
+		`tool name "get_http_server" is claimed by 2 methods`,
+		"refusals.tool_name_collision.ServerService.GetHTTPServer", "refusals.tool_name_collision.ServerService.GetHttpServer"),
+	Entry("an OUTPUT_ONLY positional", "positional_output_only",
+		"refusals.positional_output_only.GetThingRequest.id: is OUTPUT_ONLY"),
+	Entry("a negative max_page_size", "max_page_size_negative",
+		"refusals.max_page_size_negative.ListThingsRequest.page_size: sets max_page_size -1"),
+	Entry("max_page_size on a page_size that isn't int32", "page_size_wrong_type",
+		"refusals.page_size_wrong_type.ListThingsRequest.page_size: sets max_page_size, but page_size must be a singular int32"),
+	Entry("a bidirectional stream exposed to MCP", "bidi_stream_tool",
+		"refusals.bidi_stream_tool.ChatService.ChatThing: is exposed to MCP but streams its requests"),
+	Entry("an empty command path", "empty_command_path",
+		`refusals.empty_command_path.BlankService.GetThing: command path "" isn't lower-case words`),
+	Entry("positional on a message no method takes", "stray_positional",
+		"refusals.stray_positional.Filter.name: sets positional or max_page_size, but its message is no method's request"),
+	Entry("a stream tool with nothing to resume from", "stream_tool_no_cursor",
+		"refusals.stream_tool_no_cursor.FollowService.WatchThing: is a server-streaming tool, so its request needs a string field after"),
+	Entry("a command path that also leads to another", "command_leaf_and_group",
+		`refusals.command_leaf_and_group.TreeService.Compact: command path "compact" runs a method and also leads to command "compact run"`),
+	Entry("stream_bound on a stream that is no tool", "stream_bound_not_tool",
+		"refusals.stream_bound_not_tool.QuietService.WatchThing: sets stream_bound but isn't an MCP tool"),
 	Entry("a tool name over 48 characters", "tool_name_too_long",
 		"GetTheVeryLongAndWindingNameOfAThingThatGoesOnAndOn: derives tool name", "longer than 48 characters"),
 	Entry("a client stream exposed to MCP", "client_stream_tool",
@@ -131,6 +138,16 @@ var _ = DescribeTable("Refusals", Label("unit"),
 	Entry("max_page_size on a field not named page_size", "max_page_size_misplaced",
 		"refusals.max_page_size_misplaced.ListThingsRequest.limit: sets max_page_size"),
 )
+
+var _ = Describe("The plugin's response", Label("unit"), func() {
+	It("advertises proto3 optional and editions, so protoc and buf accept it for such files", func() {
+		resp, err := run(image("example.binpb"), "example/v1/example.proto")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resp.GetSupportedFeatures() & uint64(pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL)).NotTo(BeZero())
+		Expect(resp.GetSupportedFeatures() & uint64(pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS)).NotTo(BeZero())
+		Expect(resp.GetMaximumEdition()).To(BeEquivalentTo(descriptorpb.Edition_EDITION_2023))
+	})
+})
 
 var _ = Describe("The example's table", Label("unit"), func() {
 	methods := func(t surface.Table) map[string]surface.Method {

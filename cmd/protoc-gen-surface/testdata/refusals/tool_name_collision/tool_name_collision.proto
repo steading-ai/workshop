@@ -2,23 +2,20 @@ syntax = "proto3";
 
 package refusals.tool_name_collision;
 
+import "google/api/field_behavior.proto";
 import "steading/surface/v1/options.proto";
 
 option go_package = "example.com/refusals/tool_name_collision";
 
-// FirstService has GetThing.
-service FirstService {
-  // GetThing returns a thing.
-  rpc GetThing(Empty) returns (Empty) {
-    option (steading.surface.v1.method) = {cli: ["first get"]};
+// ServerService has two methods that derive one tool name.
+service ServerService {
+  // GetHTTPServer returns the server.
+  rpc GetHTTPServer(Empty) returns (Empty) {
+    option (steading.surface.v1.method) = {cli: ["server get"]};
   }
-}
-
-// SecondService has GetThing too, so both derive get_thing.
-service SecondService {
-  // GetThing returns a thing.
-  rpc GetThing(Empty) returns (Empty) {
-    option (steading.surface.v1.method) = {cli: ["second get"]};
+  // GetHttpServer returns the server too.
+  rpc GetHttpServer(Empty) returns (Empty) {
+    option (steading.surface.v1.method) = {cli: ["server fetch"]};
   }
 }
 

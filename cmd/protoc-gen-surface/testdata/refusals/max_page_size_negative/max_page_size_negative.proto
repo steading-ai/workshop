@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package refusals.max_page_size_negative;
+
+import "google/api/field_behavior.proto";
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/max_page_size_negative";
+
+// NegativeService declares a negative page maximum.
+service NegativeService {
+  // ListThings has a negative max_page_size.
+  rpc ListThings(ListThingsRequest) returns (Empty);
+}
+
+// ListThingsRequest declares max_page_size -1.
+message ListThingsRequest {
+  // page_size is the most things to return.
+  int32 page_size = 1 [(steading.surface.v1.field).max_page_size = -1];
+}
+
+// Empty is an empty message.
+message Empty {}

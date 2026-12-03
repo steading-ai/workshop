@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package refusals.command_leaf_and_group;
+
+import "google/api/field_behavior.proto";
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/command_leaf_and_group";
+
+// TreeService runs a method at a path that also leads to another.
+service TreeService {
+  // Compact compacts.
+  rpc Compact(Empty) returns (Empty) {
+    option (steading.surface.v1.method) = {cli: ["compact"]};
+  }
+  // CompactRun compacts too.
+  rpc CompactRun(Empty) returns (Empty) {
+    option (steading.surface.v1.method) = {cli: ["compact run"]};
+  }
+}
+
+// Empty is an empty message.
+message Empty {}
