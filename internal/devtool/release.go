@@ -90,6 +90,9 @@ func Release(ctx context.Context, root string, opts ReleaseOptions) (version.Ver
 	// --allow-empty keeps the release commit when the constants already
 	// say this version, as after a hand edit.
 	if _, err := git(ctx, root, "commit", "--quiet", "--allow-empty", "-m", "chore(release): "+tag, "--", VersionFile); err != nil {
+		if _, restoreErr := git(ctx, root, "restore", "--source=HEAD", "--staged", "--worktree", "--", VersionFile); restoreErr != nil {
+			return version.Version{}, fmt.Errorf("%w; %s is left rewritten (undo with git restore %s): %w", err, VersionFile, VersionFile, restoreErr)
+		}
 		return version.Version{}, err
 	}
 	if _, err := git(ctx, root, "tag", "-a", tag, "-m", tag); err != nil {

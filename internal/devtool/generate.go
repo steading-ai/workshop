@@ -111,7 +111,8 @@ func dropIgnored(ctx context.Context, root string, before, after []string) ([]st
 	}
 	// check-ignore exits 1 when it ignores nothing.
 	out, err := gitInput(ctx, root, strings.Join(added, "\x00")+"\x00", "check-ignore", "--stdin", "-z")
-	if err != nil && strings.TrimSpace(out) != "" {
+	var exit *exec.ExitError
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
 		return nil, err
 	}
 	ignored := map[string]bool{}
@@ -122,7 +123,8 @@ func dropIgnored(ctx context.Context, root string, before, after []string) ([]st
 }
 
 // sameFile reports whether a and b are both absent, or both present with
-// the same kind, mode and content (a symlink's content is its target).
+// the same kind, executable bit and content (a symlink's content is its
+// target). Other permission bits are left out, since git records none.
 func sameFile(a, b string) (bool, error) {
 	ia, errA := os.Lstat(a)
 	ib, errB := os.Lstat(b)
@@ -135,7 +137,7 @@ func sameFile(a, b string) (bool, error) {
 		return false, errA
 	case errB != nil:
 		return false, errB
-	case ia.Mode() != ib.Mode():
+	case ia.Mode().Type() != ib.Mode().Type(), ia.Mode()&0o100 != ib.Mode()&0o100:
 		return false, nil
 	}
 	read := os.ReadFile
