@@ -38,7 +38,7 @@ A consumer whose API is protobuf generates its Go code, Connect handlers and sur
 
 A `go.work` in a parent directory makes the go command resolve against that workspace instead of the repository, and every `go tool` plugin then fails with `no such tool`. Export `GOWORK=off` in such a tree.
 
-0. Start a repository with a module and the foundation's command-line tool. `gk` comes from the file proxy; mise reads `GOPROXY` from the environment. Requiring Workshop later raises the `go` directive to Workshop's, so pin at least that toolchain, which `go list -m -f '{{.GoVersion}}' github.com/steading-ai/workshop@vX.Y.Z` prints.
+0. Start a repository with a module and the foundation's command-line tool. `gk` comes from the file proxy; mise reads `GOPROXY` from the environment. Requiring Workshop later raises the `go` directive to Workshop's, so pin at least that toolchain, which `go list -m -f '{{.GoVersion}}' github.com/steading-ai/workshop@vX.Y.Z` prints with any Go already on the `PATH`.
 
    ```bash
    git init
