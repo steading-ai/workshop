@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package testpb;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+option go_package = "github.com/steading-ai/workshop/codec/internal/testpb";
+
+// Priority exercises the short enum form.
+enum Priority {
+  PRIORITY_UNSPECIFIED = 0;
+  PRIORITY_P0 = 1;
+  PRIORITY_P1 = 2;
+  PRIORITY_P2 = 3;
+  PRIORITY_P3 = 4;
+  PRIORITY_P4 = 5;
+}
+
+// Task has a field of every kind the codec encodes.
+message Task {
+  string name = 1;
+  Priority priority = 2;
+  int64 size = 3;
+  uint64 count = 4;
+  google.protobuf.FieldMask update_mask = 5;
+  repeated Priority priorities = 6;
+  map<string, Priority> by_owner = 7;
+  Task child = 8;
+  repeated string labels = 9;
+  oneof target {
+    string queue = 10;
+    int32 slot = 11;
+  }
+  bytes blob = 12;
+  bool done = 13;
+  double ratio = 14;
+  float weight = 15;
+  sint32 offset = 16;
+  optional string note = 17;
+  google.protobuf.Timestamp created_at = 18;
+  google.protobuf.Duration timeout = 19;
+  google.protobuf.Int64Value big = 20;
+  google.protobuf.Struct meta = 21;
+  google.protobuf.Value value = 22;
+  map<int64, string> by_id = 23;
+  repeated Task children = 24;
+  fixed64 checksum = 25;
+  repeated int64 sizes = 26;
+  map<bool, int32> flags = 27;
+  optional Priority fallback = 28;
+}

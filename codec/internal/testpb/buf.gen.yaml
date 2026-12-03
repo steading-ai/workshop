@@ -1,0 +1,9 @@
+# go tool devtool generate runs buf generate with this file for the codec's
+# test messages.
+version: v2
+inputs:
+  - directory: codec/internal/testpb
+plugins:
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: codec/internal/testpb
+    opt: paths=source_relative

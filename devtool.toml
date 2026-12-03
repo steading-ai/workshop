@@ -6,3 +6,8 @@
 [[generator]]
 name = "protobuf"
 run = ["buf", "generate"]
+
+# The codec's test messages, under codec/internal/testpb.
+[[generator]]
+name = "codec-testpb"
+run = ["buf", "generate", "--template", "codec/internal/testpb/buf.gen.yaml"]
