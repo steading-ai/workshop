@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -22,6 +23,56 @@ const ConfigFile = "devtool.toml"
 type Config struct {
 	// Generators run in order by generate and check-generated.
 	Generators []Generator `toml:"generator"`
+	// Footprint is the MCP interface's byte budgets, which footprint
+	// enforces.
+	Footprint Budget `toml:"footprint"`
+}
+
+// Budget is the [footprint] table: limits, in bytes of compact JSON, on
+// what an MCP interface puts in a model's context. Zero is no limit.
+type Budget struct {
+	// Total limits the model-visible bytes of every tool together.
+	Total int `toml:"total"`
+	// PerTool limits each tool's model-visible bytes.
+	PerTool int `toml:"per_tool"`
+	// Overrides replace PerTool for one tool each, as "tool=bytes".
+	Overrides []string `toml:"overrides"`
+	// Instructions limits the server's instructions.
+	Instructions int `toml:"instructions"`
+}
+
+// ToolLimit returns the per-tool limit for the tool named, which an
+// override sets and PerTool otherwise.
+func (b Budget) ToolLimit(name string) (int, string) {
+	for _, o := range b.Overrides {
+		tool, n, _ := strings.Cut(o, "=")
+		if tool == name {
+			limit, _ := strconv.Atoi(n)
+			return limit, "override " + o
+		}
+	}
+	return b.PerTool, "per_tool"
+}
+
+func (b Budget) check() error {
+	for key, n := range map[string]int{"total": b.Total, "per_tool": b.PerTool, "instructions": b.Instructions} {
+		if n < 0 {
+			return fmt.Errorf("%s: footprint.%s is %d; a budget is a byte count, or 0 for none", ConfigFile, key, n)
+		}
+	}
+	seen := map[string]bool{}
+	for _, o := range b.Overrides {
+		tool, n, ok := strings.Cut(o, "=")
+		limit, err := strconv.Atoi(n)
+		if !ok || tool == "" || err != nil || limit < 0 {
+			return fmt.Errorf("%s: footprint override %q isn't tool=bytes", ConfigFile, o)
+		}
+		if seen[tool] {
+			return fmt.Errorf("%s: footprint overrides %s twice", ConfigFile, tool)
+		}
+		seen[tool] = true
+	}
+	return nil
 }
 
 // Generator is one code generator: a command run from the repository root.
@@ -33,7 +84,12 @@ type Generator struct {
 // LoadConfig reads root's devtool.toml. An unknown key is an error that
 // names it.
 func LoadConfig(root string) (Config, error) {
-	data, err := os.ReadFile(filepath.Join(root, ConfigFile))
+	return LoadConfigFile(filepath.Join(root, ConfigFile))
+}
+
+// LoadConfigFile reads the devtool configuration at path.
+func LoadConfigFile(path string) (Config, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return Config{}, err
 	}
@@ -65,6 +121,9 @@ func ParseConfig(data []byte) (Config, error) {
 		if len(g.Run) == 0 {
 			return Config{}, fmt.Errorf("%s: generator %q has no run command", ConfigFile, g.Name)
 		}
+	}
+	if err := c.Footprint.check(); err != nil {
+		return Config{}, err
 	}
 	return c, nil
 }

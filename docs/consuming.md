@@ -31,3 +31,29 @@ go get github.com/steading-ai/workshop@v0.3.0
 ```
 
 `@latest` resolves the highest version in the proxy's `list`. Upgrade the same way; never point `go.mod` at a working tree.
+
+## Budgeting the MCP interface
+
+Every byte of an MCP tool's name, description and input schema enters a model's context before it does anything (WR7). `go tool devtool footprint` measures an interface without serving it: it runs `--describe-cmd`, a shell command run from the repository root that prints `mcpserver.Server.Describe()`, such as the product's `<bin> mcp --describe`, and writes `interface-footprint.json`. The file holds each tool's bytes of name, description, input schema and output schema, and an inventory: the model-visible bytes of every tool together, the instructions' bytes, the deepest schema nesting, the count of `$defs`, and the bytes of sentences the descriptions repeat. It counts bytes of compact JSON as the server sends it, with no network and no model, and is the same byte for byte on the same input.
+
+The budgets are a `[footprint]` table in `devtool.toml`. Each is a byte count, and 0 or absent is no limit:
+
+```toml
+[footprint]
+total = 40000                          # the model-visible bytes of every tool together
+per_tool = 4000                        # each tool's name, description and input schema
+overrides = ["create_pipeline=6000"]   # tool=bytes, replacing per_tool for that tool
+instructions = 2000                    # the server's instructions
+```
+
+A footprint over a budget still writes the file, then exits 1, naming the budget, the tool, its bytes and the limit. `--diff <path>` prints each tool's change against an earlier footprint file, and `--config <path>` reads the budgets from another file.
+
+Run it as a generator, so `check-generated` fails when the committed `interface-footprint.json` is stale and `generate` fails when the interface outgrows its budget:
+
+```toml
+[[generator]]
+name = "interface-footprint"
+run = ["go", "tool", "devtool", "footprint", "--describe-cmd", "go run ./cmd/thresh mcp --describe"]
+```
+
+Before regenerating, `go tool devtool footprint --describe-cmd "…" --out /tmp/new.json --diff interface-footprint.json` shows what a change costs, tool by tool.

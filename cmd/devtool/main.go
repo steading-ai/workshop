@@ -1,5 +1,6 @@
 // Command devtool runs Workshop's development tasks, as `go tool devtool
-// <command>`: generate, check-generated, test, version and release-local.
+// <command>`: generate, check-generated, test, footprint, version and
+// release-local.
 package main
 
 import (
@@ -35,7 +36,7 @@ func root() *cobra.Command {
 		SilenceErrors: true,
 	}
 	cmd.CompletionOptions.DisableDefaultCmd = true
-	cmd.AddCommand(generateCmd(), checkGeneratedCmd(), testCmd(), versionCmd(), releaseCmd())
+	cmd.AddCommand(generateCmd(), checkGeneratedCmd(), testCmd(), footprintCmd(), versionCmd(), releaseCmd())
 	return cmd
 }
 
@@ -52,6 +53,33 @@ func repo(cmd *cobra.Command, load bool) (string, devtool.Config, error) {
 	}
 	c, err := devtool.LoadConfig(root)
 	return root, c, err
+}
+
+func footprintCmd() *cobra.Command {
+	var opts devtool.FootprintOptions
+	var config string
+	cmd := &cobra.Command{
+		Use:   "footprint",
+		Short: "Measure an MCP interface's bytes into interface-footprint.json, and enforce devtool.toml's [footprint] budgets",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			root, c, err := repo(cmd, config == "")
+			if err != nil {
+				return err
+			}
+			if config != "" {
+				if c, err = devtool.LoadConfigFile(config); err != nil {
+					return err
+				}
+			}
+			return devtool.RunFootprint(cmd.Context(), root, c.Footprint, opts, cmd.OutOrStdout(), cmd.ErrOrStderr())
+		},
+	}
+	cmd.Flags().StringVar(&opts.DescribeCmd, "describe-cmd", "", "the shell command, run from the repository root, that prints the MCP interface, such as \"go run ./cmd/x mcp --describe\"")
+	cmd.Flags().StringVar(&config, "config", "", "the devtool configuration holding the budgets (default: devtool.toml at the repository root)")
+	cmd.Flags().StringVar(&opts.Out, "out", devtool.FootprintFile, "the footprint file to write, relative to the repository root")
+	cmd.Flags().StringVar(&opts.Diff, "diff", "", "an earlier footprint file to print per-tool deltas against")
+	return cmd
 }
 
 func generateCmd() *cobra.Command {
