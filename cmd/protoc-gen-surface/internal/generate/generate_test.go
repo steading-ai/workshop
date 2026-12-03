@@ -180,6 +180,11 @@ var _ = Describe("The example's table", Label("unit"), func() {
 		Expect(things["ListThings"].PageSize).To(Equal(&surface.PageSize{Field: "page_size", Max: 100}))
 	})
 
+	It("marks an Update method's mask derivable, and no other method's", func() {
+		Expect(things["UpdateThing"].UpdateMask).To(Equal(&surface.UpdateMask{Field: "update_mask", Resource: "thing"}))
+		Expect(things["DeleteThing"].UpdateMask).To(BeNil(), "DeleteThing has an update_mask but isn't an Update method")
+	})
+
 	It("keeps CLI paths and positionals, and derives a path where none is declared", func() {
 		Expect(things["ListThings"].Commands).To(Equal([]string{"things list", "things ls"}))
 		Expect(things["GetThing"].Commands).To(Equal([]string{"thing get"}))

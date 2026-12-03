@@ -192,6 +192,7 @@ func (g *generator) method(f *protogen.File, s *protogen.Service, mode surface.M
 	}
 
 	g.inputs(f, m, &sm)
+	sm.UpdateMask = updateMask(m)
 
 	tool := false
 	switch opts.GetMcp() {
@@ -221,6 +222,26 @@ func (g *generator) method(f *protogen.File, s *protogen.Service, mode surface.M
 		sm.Tool = &surface.Tool{Name: name, Title: sm.Summary, Description: sm.Description}
 	}
 	return &method{m: m, surface: sm}
+}
+
+// updateMask describes m's update_mask when m has AIP-134's Update shape,
+// or returns nil.
+func updateMask(m *protogen.Method) *surface.UpdateMask {
+	resource, ok := strings.CutPrefix(string(m.Desc.Name()), "Update")
+	if !ok || resource == "" {
+		return nil
+	}
+	mask := m.Input.Desc.Fields().ByName("update_mask")
+	if mask == nil || mask.IsList() || mask.Message() == nil || mask.Message().FullName() != "google.protobuf.FieldMask" {
+		return nil
+	}
+	for _, fd := range m.Input.Fields {
+		d := fd.Desc
+		if !d.IsList() && !d.IsMap() && d.Message() != nil && string(d.Message().Name()) == resource {
+			return &surface.UpdateMask{Field: "update_mask", Resource: string(d.Name())}
+		}
+	}
+	return nil
 }
 
 // inputs derives the method's positionals, flags, request_id and

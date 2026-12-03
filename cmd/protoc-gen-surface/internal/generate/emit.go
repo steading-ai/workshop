@@ -213,6 +213,9 @@ func (g *generator) methodLiteral(gf *protogen.GeneratedFile, m *method) {
 	if sm.PageSize != nil {
 		gf.P("PageSize: &", surfacePackage.Ident("PageSize"), "{Field: ", strconv.Quote(sm.PageSize.Field), ", Max: ", sm.PageSize.Max, "},")
 	}
+	if sm.UpdateMask != nil {
+		gf.P("UpdateMask: &", surfacePackage.Ident("UpdateMask"), "{Field: ", strconv.Quote(sm.UpdateMask.Field), ", Resource: ", strconv.Quote(sm.UpdateMask.Resource), "},")
+	}
 	gf.P("RequestSchema: ", strconv.Quote(sm.RequestSchema), ",")
 	if t := sm.Tool; t != nil {
 		gf.P("Tool: &", surfacePackage.Ident("Tool"), "{")

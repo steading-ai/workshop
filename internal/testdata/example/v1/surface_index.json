@@ -26,6 +26,11 @@
       "read_only": true
     },
     {
+      "name": "thing update",
+      "method": "/example.v1.ThingService/UpdateThing",
+      "read_only": false
+    },
+    {
       "name": "thing watch",
       "method": "/example.v1.ThingService/WatchThing",
       "read_only": true
@@ -66,6 +71,11 @@
       "name": "list_things",
       "method": "/example.v1.ThingService/ListThings",
       "read_only": true
+    },
+    {
+      "name": "update_thing",
+      "method": "/example.v1.ThingService/UpdateThing",
+      "read_only": false
     },
     {
       "name": "watch_thing",

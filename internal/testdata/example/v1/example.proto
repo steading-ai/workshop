@@ -36,6 +36,10 @@ service ThingService {
     option idempotency_level = IDEMPOTENT;
   }
 
+  // UpdateThing changes the fields of a thing that update_mask names.
+  rpc UpdateThing(UpdateThingRequest) returns (UpdateThingResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
   // DeleteThing deletes a thing. Its history can't be recovered.
   rpc DeleteThing(DeleteThingRequest) returns (DeleteThingResponse) {
     option idempotency_level = IDEMPOTENT;
@@ -150,6 +154,29 @@ message CreateThingRequest {
 
 // CreateThingResponse holds the thing made.
 message CreateThingResponse {
+  // thing is the thing as stored.
+  Thing thing = 1;
+}
+
+// UpdateThingRequest says which fields of a thing to change.
+message UpdateThingRequest {
+  // thing_id identifies the thing.
+  string thing_id = 4 [
+    (google.api.field_behavior) = REQUIRED,
+    (steading.surface.v1.field).positional = 0
+  ];
+  // thing holds the new values of the fields update_mask names.
+  Thing thing = 1 [(google.api.field_behavior) = REQUIRED];
+  // update_mask names the fields of thing to change; the runtimes derive
+  // it from the fields given when omitted.
+  google.protobuf.FieldMask update_mask = 2;
+  // request_id makes the call idempotent; the runtimes mint one when
+  // omitted.
+  string request_id = 3;
+}
+
+// UpdateThingResponse holds the changed thing.
+message UpdateThingResponse {
   // thing is the thing as stored.
   Thing thing = 1;
 }

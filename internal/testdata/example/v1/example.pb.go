@@ -517,6 +517,127 @@ func (x *CreateThingResponse) GetThing() *Thing {
 	return nil
 }
 
+// UpdateThingRequest says which fields of a thing to change.
+type UpdateThingRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// thing_id identifies the thing.
+	ThingId string `protobuf:"bytes,4,opt,name=thing_id,json=thingId,proto3" json:"thing_id,omitempty"`
+	// thing holds the new values of the fields update_mask names.
+	Thing *Thing `protobuf:"bytes,1,opt,name=thing,proto3" json:"thing,omitempty"`
+	// update_mask names the fields of thing to change; the runtimes derive
+	// it from the fields given when omitted.
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// request_id makes the call idempotent; the runtimes mint one when
+	// omitted.
+	RequestId     string `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateThingRequest) Reset() {
+	*x = UpdateThingRequest{}
+	mi := &file_example_v1_example_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateThingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateThingRequest) ProtoMessage() {}
+
+func (x *UpdateThingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_example_v1_example_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateThingRequest.ProtoReflect.Descriptor instead.
+func (*UpdateThingRequest) Descriptor() ([]byte, []int) {
+	return file_example_v1_example_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *UpdateThingRequest) GetThingId() string {
+	if x != nil {
+		return x.ThingId
+	}
+	return ""
+}
+
+func (x *UpdateThingRequest) GetThing() *Thing {
+	if x != nil {
+		return x.Thing
+	}
+	return nil
+}
+
+func (x *UpdateThingRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *UpdateThingRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+// UpdateThingResponse holds the changed thing.
+type UpdateThingResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// thing is the thing as stored.
+	Thing         *Thing `protobuf:"bytes,1,opt,name=thing,proto3" json:"thing,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateThingResponse) Reset() {
+	*x = UpdateThingResponse{}
+	mi := &file_example_v1_example_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateThingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateThingResponse) ProtoMessage() {}
+
+func (x *UpdateThingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_example_v1_example_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateThingResponse.ProtoReflect.Descriptor instead.
+func (*UpdateThingResponse) Descriptor() ([]byte, []int) {
+	return file_example_v1_example_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *UpdateThingResponse) GetThing() *Thing {
+	if x != nil {
+		return x.Thing
+	}
+	return nil
+}
+
 // DeleteThingRequest names the thing to delete.
 type DeleteThingRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -533,7 +654,7 @@ type DeleteThingRequest struct {
 
 func (x *DeleteThingRequest) Reset() {
 	*x = DeleteThingRequest{}
-	mi := &file_example_v1_example_proto_msgTypes[7]
+	mi := &file_example_v1_example_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -545,7 +666,7 @@ func (x *DeleteThingRequest) String() string {
 func (*DeleteThingRequest) ProtoMessage() {}
 
 func (x *DeleteThingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_example_v1_example_proto_msgTypes[7]
+	mi := &file_example_v1_example_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -558,7 +679,7 @@ func (x *DeleteThingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteThingRequest.ProtoReflect.Descriptor instead.
 func (*DeleteThingRequest) Descriptor() ([]byte, []int) {
-	return file_example_v1_example_proto_rawDescGZIP(), []int{7}
+	return file_example_v1_example_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DeleteThingRequest) GetThingId() string {
@@ -591,7 +712,7 @@ type DeleteThingResponse struct {
 
 func (x *DeleteThingResponse) Reset() {
 	*x = DeleteThingResponse{}
-	mi := &file_example_v1_example_proto_msgTypes[8]
+	mi := &file_example_v1_example_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -603,7 +724,7 @@ func (x *DeleteThingResponse) String() string {
 func (*DeleteThingResponse) ProtoMessage() {}
 
 func (x *DeleteThingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_example_v1_example_proto_msgTypes[8]
+	mi := &file_example_v1_example_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -616,7 +737,7 @@ func (x *DeleteThingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteThingResponse.ProtoReflect.Descriptor instead.
 func (*DeleteThingResponse) Descriptor() ([]byte, []int) {
-	return file_example_v1_example_proto_rawDescGZIP(), []int{8}
+	return file_example_v1_example_proto_rawDescGZIP(), []int{10}
 }
 
 // WatchThingRequest names the thing to follow and where to resume.
@@ -633,7 +754,7 @@ type WatchThingRequest struct {
 
 func (x *WatchThingRequest) Reset() {
 	*x = WatchThingRequest{}
-	mi := &file_example_v1_example_proto_msgTypes[9]
+	mi := &file_example_v1_example_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -645,7 +766,7 @@ func (x *WatchThingRequest) String() string {
 func (*WatchThingRequest) ProtoMessage() {}
 
 func (x *WatchThingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_example_v1_example_proto_msgTypes[9]
+	mi := &file_example_v1_example_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -658,7 +779,7 @@ func (x *WatchThingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchThingRequest.ProtoReflect.Descriptor instead.
 func (*WatchThingRequest) Descriptor() ([]byte, []int) {
-	return file_example_v1_example_proto_rawDescGZIP(), []int{9}
+	return file_example_v1_example_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *WatchThingRequest) GetThingId() string {
@@ -688,7 +809,7 @@ type WatchThingResponse struct {
 
 func (x *WatchThingResponse) Reset() {
 	*x = WatchThingResponse{}
-	mi := &file_example_v1_example_proto_msgTypes[10]
+	mi := &file_example_v1_example_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -700,7 +821,7 @@ func (x *WatchThingResponse) String() string {
 func (*WatchThingResponse) ProtoMessage() {}
 
 func (x *WatchThingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_example_v1_example_proto_msgTypes[10]
+	mi := &file_example_v1_example_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -713,7 +834,7 @@ func (x *WatchThingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchThingResponse.ProtoReflect.Descriptor instead.
 func (*WatchThingResponse) Descriptor() ([]byte, []int) {
-	return file_example_v1_example_proto_rawDescGZIP(), []int{10}
+	return file_example_v1_example_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *WatchThingResponse) GetCursor() string {
@@ -741,7 +862,7 @@ type CompactStoreRequest struct {
 
 func (x *CompactStoreRequest) Reset() {
 	*x = CompactStoreRequest{}
-	mi := &file_example_v1_example_proto_msgTypes[11]
+	mi := &file_example_v1_example_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -753,7 +874,7 @@ func (x *CompactStoreRequest) String() string {
 func (*CompactStoreRequest) ProtoMessage() {}
 
 func (x *CompactStoreRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_example_v1_example_proto_msgTypes[11]
+	mi := &file_example_v1_example_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -766,7 +887,7 @@ func (x *CompactStoreRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactStoreRequest.ProtoReflect.Descriptor instead.
 func (*CompactStoreRequest) Descriptor() ([]byte, []int) {
-	return file_example_v1_example_proto_rawDescGZIP(), []int{11}
+	return file_example_v1_example_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CompactStoreRequest) GetDryRun() bool {
@@ -787,7 +908,7 @@ type CompactStoreResponse struct {
 
 func (x *CompactStoreResponse) Reset() {
 	*x = CompactStoreResponse{}
-	mi := &file_example_v1_example_proto_msgTypes[12]
+	mi := &file_example_v1_example_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -799,7 +920,7 @@ func (x *CompactStoreResponse) String() string {
 func (*CompactStoreResponse) ProtoMessage() {}
 
 func (x *CompactStoreResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_example_v1_example_proto_msgTypes[12]
+	mi := &file_example_v1_example_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -812,7 +933,7 @@ func (x *CompactStoreResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactStoreResponse.ProtoReflect.Descriptor instead.
 func (*CompactStoreResponse) Descriptor() ([]byte, []int) {
-	return file_example_v1_example_proto_rawDescGZIP(), []int{12}
+	return file_example_v1_example_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CompactStoreResponse) GetReclaimedBytes() uint64 {
@@ -831,7 +952,7 @@ type GetStoreStatsRequest struct {
 
 func (x *GetStoreStatsRequest) Reset() {
 	*x = GetStoreStatsRequest{}
-	mi := &file_example_v1_example_proto_msgTypes[13]
+	mi := &file_example_v1_example_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -843,7 +964,7 @@ func (x *GetStoreStatsRequest) String() string {
 func (*GetStoreStatsRequest) ProtoMessage() {}
 
 func (x *GetStoreStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_example_v1_example_proto_msgTypes[13]
+	mi := &file_example_v1_example_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -856,7 +977,7 @@ func (x *GetStoreStatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStoreStatsRequest.ProtoReflect.Descriptor instead.
 func (*GetStoreStatsRequest) Descriptor() ([]byte, []int) {
-	return file_example_v1_example_proto_rawDescGZIP(), []int{13}
+	return file_example_v1_example_proto_rawDescGZIP(), []int{15}
 }
 
 // GetStoreStatsResponse reports the store's size.
@@ -872,7 +993,7 @@ type GetStoreStatsResponse struct {
 
 func (x *GetStoreStatsResponse) Reset() {
 	*x = GetStoreStatsResponse{}
-	mi := &file_example_v1_example_proto_msgTypes[14]
+	mi := &file_example_v1_example_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -884,7 +1005,7 @@ func (x *GetStoreStatsResponse) String() string {
 func (*GetStoreStatsResponse) ProtoMessage() {}
 
 func (x *GetStoreStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_example_v1_example_proto_msgTypes[14]
+	mi := &file_example_v1_example_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -897,7 +1018,7 @@ func (x *GetStoreStatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStoreStatsResponse.ProtoReflect.Descriptor instead.
 func (*GetStoreStatsResponse) Descriptor() ([]byte, []int) {
-	return file_example_v1_example_proto_rawDescGZIP(), []int{14}
+	return file_example_v1_example_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetStoreStatsResponse) GetTotalBytes() uint64 {
@@ -953,6 +1074,16 @@ const file_example_v1_example_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x02 \x01(\tR\trequestId\">\n" +
 	"\x13CreateThingResponse\x12'\n" +
+	"\x05thing\x18\x01 \x01(\v2\x11.example.v1.ThingR\x05thing\"\xc6\x01\n" +
+	"\x12UpdateThingRequest\x12%\n" +
+	"\bthing_id\x18\x04 \x01(\tB\n" +
+	"\xe2A\x01\x02\x92\xe7\x18\x02\x10\x00R\athingId\x12-\n" +
+	"\x05thing\x18\x01 \x01(\v2\x11.example.v1.ThingB\x04\xe2A\x01\x02R\x05thing\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x03 \x01(\tR\trequestId\">\n" +
+	"\x13UpdateThingResponse\x12'\n" +
 	"\x05thing\x18\x01 \x01(\v2\x11.example.v1.ThingR\x05thing\"\x97\x01\n" +
 	"\x12DeleteThingRequest\x12%\n" +
 	"\bthing_id\x18\x01 \x01(\tB\n" +
@@ -984,14 +1115,15 @@ const file_example_v1_example_proto_rawDesc = "" +
 	"\vPRIORITY_P1\x10\x02\x12\x0f\n" +
 	"\vPRIORITY_P2\x10\x03\x12\x0f\n" +
 	"\vPRIORITY_P3\x10\x04\x12\x0f\n" +
-	"\vPRIORITY_P4\x10\x052\xe7\x04\n" +
+	"\vPRIORITY_P4\x10\x052\xbc\x05\n" +
 	"\fThingService\x12J\n" +
 	"\bGetThing\x12\x1b.example.v1.GetThingRequest\x1a\x1c.example.v1.GetThingResponse\"\x03\x90\x02\x01\x12l\n" +
 	"\n" +
 	"ListThings\x12\x1d.example.v1.ListThingsRequest\x1a\x1e.example.v1.ListThingsResponse\"\x1f\x8a\xe7\x18\x18\n" +
 	"\vthings list\n" +
 	"\tthings ls\x90\x02\x01\x12S\n" +
-	"\vCreateThing\x12\x1e.example.v1.CreateThingRequest\x1a\x1f.example.v1.CreateThingResponse\"\x03\x90\x02\x02\x12Y\n" +
+	"\vCreateThing\x12\x1e.example.v1.CreateThingRequest\x1a\x1f.example.v1.CreateThingResponse\"\x03\x90\x02\x02\x12S\n" +
+	"\vUpdateThing\x12\x1e.example.v1.UpdateThingRequest\x1a\x1f.example.v1.UpdateThingResponse\"\x03\x90\x02\x02\x12Y\n" +
 	"\vDeleteThing\x12\x1e.example.v1.DeleteThingRequest\x1a\x1f.example.v1.DeleteThingResponse\"\t\x8a\xe7\x18\x02\x18\x01\x90\x02\x02\x12Z\n" +
 	"\n" +
 	"WatchThing\x12\x1d.example.v1.WatchThingRequest\x1a\x1e.example.v1.WatchThingResponse\"\v\x8a\xe7\x18\x04\x10\x01 2\x90\x02\x010\x01\x1a\x90\x01\x9a\xe7\x18\x8b\x01\n" +
@@ -1014,7 +1146,7 @@ func file_example_v1_example_proto_rawDescGZIP() []byte {
 }
 
 var file_example_v1_example_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_example_v1_example_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_example_v1_example_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_example_v1_example_proto_goTypes = []any{
 	(Priority)(0),                 // 0: example.v1.Priority
 	(*Thing)(nil),                 // 1: example.v1.Thing
@@ -1024,48 +1156,55 @@ var file_example_v1_example_proto_goTypes = []any{
 	(*ListThingsResponse)(nil),    // 5: example.v1.ListThingsResponse
 	(*CreateThingRequest)(nil),    // 6: example.v1.CreateThingRequest
 	(*CreateThingResponse)(nil),   // 7: example.v1.CreateThingResponse
-	(*DeleteThingRequest)(nil),    // 8: example.v1.DeleteThingRequest
-	(*DeleteThingResponse)(nil),   // 9: example.v1.DeleteThingResponse
-	(*WatchThingRequest)(nil),     // 10: example.v1.WatchThingRequest
-	(*WatchThingResponse)(nil),    // 11: example.v1.WatchThingResponse
-	(*CompactStoreRequest)(nil),   // 12: example.v1.CompactStoreRequest
-	(*CompactStoreResponse)(nil),  // 13: example.v1.CompactStoreResponse
-	(*GetStoreStatsRequest)(nil),  // 14: example.v1.GetStoreStatsRequest
-	(*GetStoreStatsResponse)(nil), // 15: example.v1.GetStoreStatsResponse
-	nil,                           // 16: example.v1.Thing.AttributesEntry
-	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil), // 18: google.protobuf.FieldMask
+	(*UpdateThingRequest)(nil),    // 8: example.v1.UpdateThingRequest
+	(*UpdateThingResponse)(nil),   // 9: example.v1.UpdateThingResponse
+	(*DeleteThingRequest)(nil),    // 10: example.v1.DeleteThingRequest
+	(*DeleteThingResponse)(nil),   // 11: example.v1.DeleteThingResponse
+	(*WatchThingRequest)(nil),     // 12: example.v1.WatchThingRequest
+	(*WatchThingResponse)(nil),    // 13: example.v1.WatchThingResponse
+	(*CompactStoreRequest)(nil),   // 14: example.v1.CompactStoreRequest
+	(*CompactStoreResponse)(nil),  // 15: example.v1.CompactStoreResponse
+	(*GetStoreStatsRequest)(nil),  // 16: example.v1.GetStoreStatsRequest
+	(*GetStoreStatsResponse)(nil), // 17: example.v1.GetStoreStatsResponse
+	nil,                           // 18: example.v1.Thing.AttributesEntry
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil), // 20: google.protobuf.FieldMask
 }
 var file_example_v1_example_proto_depIdxs = []int32{
 	0,  // 0: example.v1.Thing.priority:type_name -> example.v1.Priority
-	17, // 1: example.v1.Thing.create_time:type_name -> google.protobuf.Timestamp
-	16, // 2: example.v1.Thing.attributes:type_name -> example.v1.Thing.AttributesEntry
+	19, // 1: example.v1.Thing.create_time:type_name -> google.protobuf.Timestamp
+	18, // 2: example.v1.Thing.attributes:type_name -> example.v1.Thing.AttributesEntry
 	1,  // 3: example.v1.GetThingResponse.thing:type_name -> example.v1.Thing
 	0,  // 4: example.v1.ListThingsRequest.priority:type_name -> example.v1.Priority
 	1,  // 5: example.v1.ListThingsResponse.things:type_name -> example.v1.Thing
 	1,  // 6: example.v1.CreateThingRequest.thing:type_name -> example.v1.Thing
 	1,  // 7: example.v1.CreateThingResponse.thing:type_name -> example.v1.Thing
-	18, // 8: example.v1.DeleteThingRequest.update_mask:type_name -> google.protobuf.FieldMask
-	1,  // 9: example.v1.WatchThingResponse.thing:type_name -> example.v1.Thing
-	2,  // 10: example.v1.ThingService.GetThing:input_type -> example.v1.GetThingRequest
-	4,  // 11: example.v1.ThingService.ListThings:input_type -> example.v1.ListThingsRequest
-	6,  // 12: example.v1.ThingService.CreateThing:input_type -> example.v1.CreateThingRequest
-	8,  // 13: example.v1.ThingService.DeleteThing:input_type -> example.v1.DeleteThingRequest
-	10, // 14: example.v1.ThingService.WatchThing:input_type -> example.v1.WatchThingRequest
-	12, // 15: example.v1.AdminService.CompactStore:input_type -> example.v1.CompactStoreRequest
-	14, // 16: example.v1.AdminService.GetStoreStats:input_type -> example.v1.GetStoreStatsRequest
-	3,  // 17: example.v1.ThingService.GetThing:output_type -> example.v1.GetThingResponse
-	5,  // 18: example.v1.ThingService.ListThings:output_type -> example.v1.ListThingsResponse
-	7,  // 19: example.v1.ThingService.CreateThing:output_type -> example.v1.CreateThingResponse
-	9,  // 20: example.v1.ThingService.DeleteThing:output_type -> example.v1.DeleteThingResponse
-	11, // 21: example.v1.ThingService.WatchThing:output_type -> example.v1.WatchThingResponse
-	13, // 22: example.v1.AdminService.CompactStore:output_type -> example.v1.CompactStoreResponse
-	15, // 23: example.v1.AdminService.GetStoreStats:output_type -> example.v1.GetStoreStatsResponse
-	17, // [17:24] is the sub-list for method output_type
-	10, // [10:17] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	1,  // 8: example.v1.UpdateThingRequest.thing:type_name -> example.v1.Thing
+	20, // 9: example.v1.UpdateThingRequest.update_mask:type_name -> google.protobuf.FieldMask
+	1,  // 10: example.v1.UpdateThingResponse.thing:type_name -> example.v1.Thing
+	20, // 11: example.v1.DeleteThingRequest.update_mask:type_name -> google.protobuf.FieldMask
+	1,  // 12: example.v1.WatchThingResponse.thing:type_name -> example.v1.Thing
+	2,  // 13: example.v1.ThingService.GetThing:input_type -> example.v1.GetThingRequest
+	4,  // 14: example.v1.ThingService.ListThings:input_type -> example.v1.ListThingsRequest
+	6,  // 15: example.v1.ThingService.CreateThing:input_type -> example.v1.CreateThingRequest
+	8,  // 16: example.v1.ThingService.UpdateThing:input_type -> example.v1.UpdateThingRequest
+	10, // 17: example.v1.ThingService.DeleteThing:input_type -> example.v1.DeleteThingRequest
+	12, // 18: example.v1.ThingService.WatchThing:input_type -> example.v1.WatchThingRequest
+	14, // 19: example.v1.AdminService.CompactStore:input_type -> example.v1.CompactStoreRequest
+	16, // 20: example.v1.AdminService.GetStoreStats:input_type -> example.v1.GetStoreStatsRequest
+	3,  // 21: example.v1.ThingService.GetThing:output_type -> example.v1.GetThingResponse
+	5,  // 22: example.v1.ThingService.ListThings:output_type -> example.v1.ListThingsResponse
+	7,  // 23: example.v1.ThingService.CreateThing:output_type -> example.v1.CreateThingResponse
+	9,  // 24: example.v1.ThingService.UpdateThing:output_type -> example.v1.UpdateThingResponse
+	11, // 25: example.v1.ThingService.DeleteThing:output_type -> example.v1.DeleteThingResponse
+	13, // 26: example.v1.ThingService.WatchThing:output_type -> example.v1.WatchThingResponse
+	15, // 27: example.v1.AdminService.CompactStore:output_type -> example.v1.CompactStoreResponse
+	17, // 28: example.v1.AdminService.GetStoreStats:output_type -> example.v1.GetStoreStatsResponse
+	21, // [21:29] is the sub-list for method output_type
+	13, // [13:21] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_example_v1_example_proto_init() }
@@ -1079,7 +1218,7 @@ func file_example_v1_example_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_example_v1_example_proto_rawDesc), len(file_example_v1_example_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   16,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

@@ -92,6 +92,9 @@ type Method struct {
 	RequestIDField string
 	// PageSize describes the request's page_size field, or is nil.
 	PageSize *PageSize
+	// UpdateMask describes the request's update_mask when a runtime may
+	// derive it from the fields a caller supplies, or is nil.
+	UpdateMask *UpdateMask
 
 	// RequestSchema is the path in Table.Schemas of the request's JSON
 	// Schema.
@@ -105,6 +108,17 @@ type PageSize struct {
 	Field string
 	// Max is the declared max_page_size; 0 declares no maximum.
 	Max int32
+}
+
+// UpdateMask describes an Update method's field mask, in the shape of
+// AIP-134 (https://google.aip.dev/134): an Update<Resource> method whose
+// request has a google.protobuf.FieldMask update_mask and a field of
+// message type <Resource>.
+type UpdateMask struct {
+	// Field is the mask's field, update_mask.
+	Field string
+	// Resource is the field holding the resource the mask applies to.
+	Resource string
 }
 
 // Tool is a method's MCP tool.
