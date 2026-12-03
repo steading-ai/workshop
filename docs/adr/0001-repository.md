@@ -25,7 +25,7 @@ The repository has no remote and never gets one. Consumers resolve it through lo
 | `google.golang.org/protobuf` | generated code, codec |
 | `google.golang.org/genproto/googleapis/api` | `google.api.field_behavior` |
 | `github.com/spf13/cobra` | `cli`, `surface` CLI runtime; `cmd/devtool` |
-| `github.com/spf13/pflag` | `cli`, `surface` CLI runtime; `cmd/devtool` |
+| `github.com/spf13/pflag` | `cli`, `surface` CLI runtime; `cmd/devtool`; `config`, for its flag layer |
 | `github.com/modelcontextprotocol/go-sdk` | `mcpserver`, `surface/surfacemcp` only |
 | `github.com/aws/aws-sdk-go-v2` | `idempotency/dynamostore` only |
 | `github.com/aws/smithy-go` | `idempotency/dynamostore` only, for typed AWS errors |
