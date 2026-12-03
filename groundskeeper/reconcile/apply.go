@@ -15,6 +15,17 @@ import (
 	"github.com/steading-ai/workshop/groundskeeper/manifest"
 )
 
+// Apply's refusals that come from the repository's state rather than
+// from a failed read or write.
+var (
+	// ErrConflicts: the plan holds conflicts the options don't resolve.
+	ErrConflicts = errors.New("unresolved conflicts")
+	// ErrStale: a file changed between planning and applying.
+	ErrStale = errors.New("plan is stale")
+	// ErrOutside: a write would leave the repository.
+	ErrOutside = errors.New("refusing to write outside the repository")
+)
+
 // ApplyOptions change how Apply resolves a plan.
 type ApplyOptions struct {
 	// Overwrite resolves conflicts by writing the foundation's content over
@@ -40,7 +51,7 @@ func Apply(ctx context.Context, p Changeset, root string, opts ApplyOptions) err
 		}
 	}
 	if len(unresolved) > 0 {
-		return fmt.Errorf("plan has %d unresolved conflicts; nothing written:\n%s", len(unresolved), strings.Join(unresolved, "\n"))
+		return fmt.Errorf("%w: %d; nothing written:\n%s", ErrConflicts, len(unresolved), strings.Join(unresolved, "\n"))
 	}
 
 	r, err := os.OpenRoot(root)
@@ -79,7 +90,7 @@ func Apply(ctx context.Context, p Changeset, root string, opts ApplyOptions) err
 			return err
 		}
 		if got != a.observed {
-			return fmt.Errorf("%s changed since it was planned; plan again", a.Path)
+			return fmt.Errorf("%w: %s changed since it was planned; plan again", ErrStale, a.Path)
 		}
 		current[a.Path] = got
 	}
@@ -132,7 +143,7 @@ func apply(r *os.Root, a Action) error {
 // the file itself being such a symlink.
 func inside(r *os.Root, name string) error {
 	if !fs.ValidPath(name) || name == "." {
-		return fmt.Errorf("refusing to write %s: not a path inside the repository", name)
+		return fmt.Errorf("%w: %s is not a path inside it", ErrOutside, name)
 	}
 	parts := strings.Split(name, "/")
 	for i := range parts {
@@ -142,7 +153,7 @@ func inside(r *os.Root, name string) error {
 			return nil
 		}
 		if err != nil {
-			return fmt.Errorf("refusing to write %s: %w", name, err)
+			return fmt.Errorf("%w: %s: %w", ErrOutside, name, err)
 		}
 		if info.Mode()&fs.ModeSymlink == 0 {
 			continue
@@ -151,14 +162,14 @@ func inside(r *os.Root, name string) error {
 			// Renaming over a symlink replaces the link, not its target,
 			// but reading it first must not leave the root either.
 			if _, err := r.Stat(prefix); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return fmt.Errorf("refusing to write %s: it is a symlink leading outside the repository: %w", name, err)
+				return fmt.Errorf("%w: %s is a symlink leading outside the repository: %w", ErrOutside, name, err)
 			}
 			return nil
 		}
 		if _, err := r.Stat(prefix); err != nil {
 			// A dangling link would fail only at MkdirAll, after other
 			// files were written.
-			return fmt.Errorf("refusing to write %s: %s is a symlink leading outside the repository or nowhere: %w", name, prefix, err)
+			return fmt.Errorf("%w: %s: %s is a symlink leading outside the repository or nowhere: %w", ErrOutside, name, prefix, err)
 		}
 	}
 	return nil

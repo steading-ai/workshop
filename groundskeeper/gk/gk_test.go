@@ -104,6 +104,17 @@ var _ = Describe("gk", Label("unit"), func() {
 			Entry("an unknown component", []string{"--component", "nope"}, "has no component"),
 			Entry("a malformed var", []string{"--var", "indent"}, "want name=value"),
 		)
+
+		It("refuses a missing required var with status 2, writing nothing", func() {
+			strict := foundationtest.New("acme", "1.0.0").Component("strict").
+				Managed(".level", "{{.level}}\n").Var(foundation.Var{Name: "level", Required: true}).Build()
+			var stdout, stderr bytes.Buffer
+			code := gk.Run(context.Background(), strict, []string{"init", "-C", dir}, nil, &stdout, &stderr)
+			Expect(code).To(Equal(gk.ExitUsage))
+			Expect(stderr.String()).To(ContainSubstring("level is required"))
+			_, err := os.Stat(filepath.Join(dir, manifest.FileName))
+			Expect(os.IsNotExist(err)).To(BeTrue())
+		})
 	})
 
 	Describe("apply", func() {
@@ -136,6 +147,45 @@ var _ = Describe("gk", Label("unit"), func() {
 			Expect(read(".editorconfig")).To(Equal("indent_size = 2\n"))
 		})
 
+		It("refuses an unresolvable conflict even with --overwrite, with status 1", func() {
+			Expect(os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("<!-- gk:begin lint -->\nhalf\n"), 0o644)).To(Succeed())
+			r := run("init")
+			Expect(r.code).To(Equal(gk.ExitFindings))
+			Expect(r.stderr).To(ContainSubstring("fix the section markers by hand"))
+			Expect(r.stderr).To(ContainSubstring("groundskeeper.toml was written"))
+
+			r = run("apply", "--overwrite")
+			Expect(r.code).To(Equal(gk.ExitFindings), r.stderr)
+			Expect(r.lines()).To(ConsistOf(SatisfyAll(HaveKeyWithValue("kind", "conflict"), HaveKeyWithValue("path", "AGENTS.md"))))
+			Expect(r.stderr).To(ContainSubstring("fix the section markers by hand"))
+		})
+
+		It("prints an overwritten conflict as the update it made", func() {
+			Expect(run("init").code).To(Equal(gk.ExitOK))
+			Expect(os.WriteFile(filepath.Join(dir, ".editorconfig"), []byte("indent_size = 8\n"), 0o644)).To(Succeed())
+			r := run("apply", "--overwrite")
+			Expect(r.code).To(Equal(gk.ExitOK), r.stderr)
+			Expect(r.lines()).To(ConsistOf(SatisfyAll(HaveKeyWithValue("kind", "update"), HaveKeyWithValue("path", ".editorconfig"))))
+		})
+
+		It("lists only the conflicts when it refuses, since nothing else was written", func() {
+			Expect(os.WriteFile(filepath.Join(dir, manifest.FileName), manifest.Manifest{Foundation: "acme", Components: []string{"editor", "extra"}}.Marshal(), 0o644)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(dir, ".editorconfig"), []byte("mine\n"), 0o644)).To(Succeed())
+			r := run("apply")
+			Expect(r.code).To(Equal(gk.ExitFindings))
+			Expect(r.lines()).To(ConsistOf(HaveKeyWithValue("kind", "conflict")))
+			_, err := os.Stat(filepath.Join(dir, "EXTRA.md"))
+			Expect(os.IsNotExist(err)).To(BeTrue())
+		})
+
+		It("reports a failed write as an internal error", func() {
+			Expect(os.WriteFile(filepath.Join(dir, manifest.FileName), manifest.Manifest{Foundation: "acme", Components: []string{"editor"}}.Marshal(), 0o644)).To(Succeed())
+			Expect(os.Chmod(dir, 0o555)).To(Succeed())
+			DeferCleanup(os.Chmod, dir, os.FileMode(0o755))
+			r := run("apply")
+			Expect(r.code).To(Equal(gk.ExitInternal), r.stderr)
+		})
+
 		It("asks for init when there is no manifest", func() {
 			r := run("apply")
 			Expect(r.code).To(Equal(gk.ExitFindings))
@@ -152,6 +202,14 @@ var _ = Describe("gk", Label("unit"), func() {
 			_, err := os.Stat(filepath.Join(dir, ".editorconfig"))
 			Expect(os.IsNotExist(err)).To(BeTrue())
 		})
+	})
+
+	It("exits 1 from plan when the plan holds a conflict", func() {
+		Expect(run("init").code).To(Equal(gk.ExitOK))
+		Expect(os.WriteFile(filepath.Join(dir, ".editorconfig"), []byte("indent_size = 8\n"), 0o644)).To(Succeed())
+		r := run("plan")
+		Expect(r.code).To(Equal(gk.ExitFindings))
+		Expect(r.lines()).To(ConsistOf(HaveKeyWithValue("kind", "conflict")))
 	})
 
 	Describe("check", func() {
@@ -187,16 +245,34 @@ var _ = Describe("gk", Label("unit"), func() {
 		)))
 	})
 
-	DescribeTable("rejects bad usage with status 2",
+	DescribeTable("rejects bad usage with status 2 and one JSON object on stderr",
 		func(args []string) {
 			var stdout, stderr bytes.Buffer
 			Expect(gk.Run(context.Background(), acme, args, nil, &stdout, &stderr)).To(Equal(gk.ExitUsage))
-			Expect(stderr.String()).NotTo(BeEmpty())
+			Expect(stdout.String()).To(BeEmpty())
+			Expect(strings.Count(stderr.String(), "\n")).To(Equal(1), stderr.String())
+			var failure map[string]any
+			Expect(json.Unmarshal(stderr.Bytes(), &failure)).To(Succeed(), stderr.String())
+			Expect(failure).To(HaveKey("error"))
 		},
 		Entry("no command", []string{}),
 		Entry("an unknown command", []string{"frobnicate"}),
 		Entry("an unknown flag", []string{"plan", "--frob"}),
 		Entry("a bad output format", []string{"plan", "-o", "yaml"}),
 		Entry("a stray argument", []string{"plan", "extra"}),
+		Entry("a directory that doesn't exist", []string{"plan", "-C", "/nonexistent/gk"}),
 	)
+
+	It("reports usage errors as text when asked", func() {
+		var stdout, stderr bytes.Buffer
+		Expect(gk.Run(context.Background(), acme, []string{"plan", "-o", "text", "--frob"}, nil, &stdout, &stderr)).To(Equal(gk.ExitUsage))
+		Expect(stderr.String()).To(HavePrefix("gk: gk plan: flag provided but not defined: -frob\n"))
+	})
+
+	It("prints help on stdout and exits 0", func() {
+		var stdout, stderr bytes.Buffer
+		Expect(gk.Run(context.Background(), acme, []string{"apply", "-h"}, nil, &stdout, &stderr)).To(Equal(gk.ExitOK))
+		Expect(stdout.String()).To(ContainSubstring("-overwrite"))
+		Expect(stderr.String()).To(BeEmpty())
+	})
 })

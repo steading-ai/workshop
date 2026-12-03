@@ -44,48 +44,76 @@ func Main(f foundation.Foundation) {
 
 // Run runs one command for f and returns its exit status. stdin is unused
 // today and kept so commands can read input without an API change.
+//
+// Every failure, usage errors included, is reported in the output format
+// the arguments ask for, so a script reading JSON never meets prose.
 func Run(ctx context.Context, f foundation.Foundation, args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		printf(stderr, "%s", usage)
-		return ExitUsage
-	}
-	cmd, ok := commands[args[0]]
-	if !ok {
-		if args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-			printf(stdout, "%s", usage)
-			return ExitOK
-		}
-		printf(stderr, "gk: unknown command %q\n\n%s", args[0], usage)
-		return ExitUsage
-	}
-
-	o := &outputs{stdout: stdout, stderr: stderr}
-	fs := flag.NewFlagSet("gk "+args[0], flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	dir := fs.String("C", ".", "the repository's root `directory`")
-	format := fs.String("o", "", "output `format`: json or text (default json unless stdout is a terminal)")
-	run := cmd.flags(fs)
-	if err := fs.Parse(args[1:]); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return ExitOK
-		}
-		return ExitUsage
-	}
-	if fs.NArg() > 0 {
-		printf(stderr, "gk %s: unexpected argument %q\n", args[0], fs.Arg(0))
-		return ExitUsage
-	}
-	switch *format {
-	case "":
-		o.json = !isTerminal(stdout)
+	o := &outputs{stdout: stdout, stderr: stderr, json: !isTerminal(stdout)}
+	format, formatGiven := sniffFormat(args)
+	switch format {
 	case "json":
 		o.json = true
 	case "text":
-	default:
-		printf(stderr, "gk %s: -o must be json or text, not %q\n", args[0], *format)
-		return ExitUsage
+		o.json = false
+	}
+
+	if len(args) == 0 {
+		if !o.json {
+			printf(stderr, "%s", usage)
+		}
+		return o.fail(ExitUsage, errors.New("no command"), "run gk help")
+	}
+	if args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		printf(stdout, "%s", usage)
+		return ExitOK
+	}
+	cmd, ok := commands[args[0]]
+	if !ok {
+		return o.fail(ExitUsage, fmt.Errorf("unknown command %q", args[0]), "run gk help")
+	}
+
+	fs := flag.NewFlagSet("gk "+args[0], flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	dir := fs.String("C", ".", "the repository's root `directory`")
+	fs.String("o", "", "output `format`: json or text (default json unless stdout is a terminal)")
+	run := cmd.flags(fs)
+	if err := fs.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			printf(stdout, "usage: gk %s [flags]\n", args[0])
+			fs.SetOutput(stdout)
+			fs.PrintDefaults()
+			return ExitOK
+		}
+		return o.fail(ExitUsage, fmt.Errorf("gk %s: %w", args[0], err), "run gk "+args[0]+" -h")
+	}
+	if fs.NArg() > 0 {
+		return o.fail(ExitUsage, fmt.Errorf("gk %s: unexpected argument %q", args[0], fs.Arg(0)), "run gk "+args[0]+" -h")
+	}
+	if formatGiven && format != "json" && format != "text" {
+		return o.fail(ExitUsage, fmt.Errorf("gk %s: -o must be json or text, not %q", args[0], format), "")
+	}
+	if info, err := os.Stat(*dir); err != nil || !info.IsDir() {
+		return o.fail(ExitUsage, fmt.Errorf("gk %s: -C %s is not a directory", args[0], *dir), "")
 	}
 	return run(ctx, f, *dir, o)
+}
+
+// sniffFormat finds the -o flag's value in args before they are parsed,
+// so that even a parse error is reported in the format asked for.
+func sniffFormat(args []string) (string, bool) {
+	for i, a := range args {
+		name, value, hasValue := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if !strings.HasPrefix(a, "-") || name != "o" {
+			continue
+		}
+		if hasValue {
+			return value, true
+		}
+		if i+1 < len(args) {
+			return args[i+1], true
+		}
+	}
+	return "", false
 }
 
 const usage = `usage: gk <command> [-C dir] [-o json|text] [flags]
@@ -140,6 +168,7 @@ func (o *outputs) note(text string) {
 
 // fail reports err on stderr and returns code.
 func (o *outputs) fail(code int, err error, nextStep string) int {
+	nextStep = strings.TrimPrefix(nextStep, "; ")
 	if o.json {
 		writeJSON(o.stderr, errorRecord{Error: err.Error(), NextStep: nextStep})
 		return code

@@ -183,7 +183,7 @@ var _ = Describe("Reconciliation", Label("unit"), func() {
 
 			err := r.apply(f, adopt("editor"), reconcile.ApplyOptions{})
 			Expect(err).To(MatchError(ContainSubstring("out/escape.txt")))
-			Expect(err).To(MatchError(ContainSubstring("outside the repository")))
+			Expect(err).To(MatchError(reconcile.ErrOutside))
 
 			Expect(r.exists(".editorconfig")).To(BeFalse())
 			Expect(r.exists(manifest.LockFileName)).To(BeFalse())
@@ -220,7 +220,7 @@ var _ = Describe("Reconciliation", Label("unit"), func() {
 			lockBefore := r.read(manifest.LockFileName)
 
 			err := reconcile.Apply(context.Background(), p, r.root, reconcile.ApplyOptions{})
-			Expect(err).To(MatchError(ContainSubstring("unresolved conflicts")))
+			Expect(err).To(MatchError(reconcile.ErrConflicts))
 			Expect(err).To(MatchError(ContainSubstring(".editorconfig")))
 			Expect(r.read(".editorconfig")).To(Equal("indent_size = 8\n"))
 			Expect(r.read(manifest.LockFileName)).To(Equal(lockBefore))
@@ -327,7 +327,9 @@ var _ = Describe("Reconciliation", Label("unit"), func() {
 		f := acme("1.0.0", "Lint.\n")
 		p := r.plan(f, all)
 		r.write(".editorconfig", "sneaked in\n")
-		Expect(reconcile.Apply(context.Background(), p, r.root, reconcile.ApplyOptions{})).To(MatchError(ContainSubstring(".editorconfig changed since it was planned")))
+		err := reconcile.Apply(context.Background(), p, r.root, reconcile.ApplyOptions{})
+		Expect(err).To(MatchError(reconcile.ErrStale))
+		Expect(err).To(MatchError(ContainSubstring(".editorconfig changed since it was planned")))
 		Expect(r.exists("README.md")).To(BeFalse())
 	})
 

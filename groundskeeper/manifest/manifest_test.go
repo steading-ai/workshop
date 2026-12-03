@@ -54,6 +54,16 @@ var _ = Describe("Parse", Label("unit"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(back).To(Equal(m))
 		Expect(manifest.Manifest{Foundation: "acme", Components: []string{"a"}}.Marshal()).NotTo(ContainSubstring("vars"))
+
+		awkward := manifest.Manifest{
+			Foundation: "acme",
+			Components: []string{},
+			Vars:       map[string]string{"quote": `it's "quoted"`, "lines": "a\nb\r\n", "dotted.key": "x", "with space": "\u2028"},
+			Exceptions: []manifest.Exception{{Rule: "r", Reason: "multi\nline 'reason'"}},
+		}
+		back, err = manifest.Parse(awkward.Marshal())
+		Expect(err).NotTo(HaveOccurred())
+		Expect(back).To(Equal(awkward))
 	})
 
 	It("names an unknown key and its line", func() {

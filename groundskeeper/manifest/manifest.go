@@ -87,7 +87,8 @@ func Parse(data []byte) (Manifest, error) {
 	return m, nil
 }
 
-// Marshal encodes the manifest as TOML that Parse reads back unchanged.
+// Marshal encodes the manifest as TOML that Parse reads back to an equal
+// manifest, except that a nil slice or map may come back empty.
 // Map keys are written in sorted order, so the output is stable.
 func (m Manifest) Marshal() []byte {
 	out, err := toml.Marshal(m)

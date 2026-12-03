@@ -86,6 +86,25 @@ func (r repository) plan(ctx context.Context, f foundation.Foundation) (reconcil
 	return reconcile.Plan(ctx, f, r.manifest, r.lock, os.DirFS(r.dir))
 }
 
+// failure reports err with the status its cause deserves: a failed read
+// or write, or a cancellation, is internal; a refusal that comes from the
+// repository's state is a finding; anything else, an invalid manifest or
+// selection, gets userCode.
+func failure(o *outputs, err error, userCode int, nextStep string) int {
+	var pathErr *fs.PathError
+	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded), errors.As(err, &pathErr):
+		return o.fail(ExitInternal, err, "")
+	case errors.Is(err, reconcile.ErrConflicts):
+		return o.fail(ExitFindings, err, "fix the section markers by hand")
+	case errors.Is(err, reconcile.ErrStale):
+		return o.fail(ExitFindings, err, "run gk apply again")
+	case errors.Is(err, reconcile.ErrOutside):
+		return o.fail(ExitFindings, err, "remove the symlink that leads outside the repository")
+	}
+	return o.fail(userCode, err, nextStep)
+}
+
 func runPlan(ctx context.Context, f foundation.Foundation, dir string, o *outputs) int {
 	r, err := load(dir)
 	if err != nil {
@@ -93,9 +112,9 @@ func runPlan(ctx context.Context, f foundation.Foundation, dir string, o *output
 	}
 	p, err := r.plan(ctx, f)
 	if err != nil {
-		return o.fail(ExitFindings, err, "fix "+manifest.FileName)
+		return failure(o, err, ExitFindings, "fix "+manifest.FileName)
 	}
-	printActions(o, p)
+	printActions(o, p.Actions, false)
 	if len(p.Conflicts()) > 0 {
 		return ExitFindings
 	}
@@ -109,40 +128,62 @@ func applyFlags(flags *flag.FlagSet) func(context.Context, foundation.Foundation
 		if err != nil {
 			return loadFailure(o, err)
 		}
-		return apply(ctx, f, r, *overwrite, o)
+		return apply(ctx, f, r, *overwrite, "", o)
 	}
 }
 
-// apply plans and applies, printing what changed.
-func apply(ctx context.Context, f foundation.Foundation, r repository, overwrite bool, o *outputs) int {
+// apply plans and applies, printing what it changed. note, when set, is
+// added to the next step of any failure.
+func apply(ctx context.Context, f foundation.Foundation, r repository, overwrite bool, note string, o *outputs) int {
 	p, err := r.plan(ctx, f)
 	if err != nil {
-		return o.fail(ExitFindings, err, "fix "+manifest.FileName)
+		return failure(o, err, ExitFindings, "fix "+manifest.FileName+note)
 	}
-	if conflicts := p.Conflicts(); len(conflicts) > 0 && !overwrite {
-		printActions(o, p)
-		return o.fail(ExitFindings, fmt.Errorf("%d conflicts; nothing written", len(conflicts)), "resolve them, or run gk apply --overwrite to replace the repository's edits")
+	var blocking []reconcile.Action
+	for _, a := range p.Conflicts() {
+		if !overwrite || a.Resolution() == 0 {
+			blocking = append(blocking, a)
+		}
+	}
+	if len(blocking) > 0 {
+		printActions(o, blocking, false)
+		next := "resolve them, or run gk apply --overwrite to replace the repository's edits"
+		for _, a := range blocking {
+			if a.Resolution() == 0 {
+				next = "fix the section markers by hand"
+			}
+		}
+		return o.fail(ExitFindings, fmt.Errorf("%d conflicts; nothing written", len(blocking)), next+note)
 	}
 	if err := reconcile.Apply(ctx, p, r.dir, reconcile.ApplyOptions{Overwrite: overwrite}); err != nil {
-		return o.fail(ExitInternal, err, "")
+		return failure(o, err, ExitInternal, note)
 	}
-	printActions(o, p)
+	printActions(o, p.Actions, overwrite)
 	return ExitOK
 }
 
 // printActions prints every action that changes something, or "no
-// changes" in text mode when none does.
-func printActions(o *outputs, p reconcile.Changeset) {
+// changes" in text mode when none does. With overwritten set, a conflict
+// is printed as the change the overwrite made.
+func printActions(o *outputs, actions []reconcile.Action, overwritten bool) {
 	printed := false
-	for _, a := range p.Actions {
-		if a.Kind == reconcile.Skip {
+	for _, a := range actions {
+		kind := a.Kind
+		if kind == reconcile.Conflict && overwritten {
+			kind = a.Resolution()
+		}
+		if kind == reconcile.Skip {
 			continue
 		}
 		printed = true
+		where := a.Path
+		if a.Section != "" {
+			where += "#" + a.Section
+		}
 		o.record(actionRecord{
-			Kind: a.Kind.String(), Path: a.Path, Section: a.Section,
+			Kind: kind.String(), Path: a.Path, Section: a.Section,
 			Class: a.Class.String(), Component: a.Component, Reason: a.Reason,
-		}, a.String())
+		}, fmt.Sprintf("%s %s (%s, %s): %s", kind, where, a.Class, a.Component, a.Reason))
 	}
 	if !printed {
 		o.note("no changes")
@@ -156,7 +197,7 @@ func runCheck(ctx context.Context, f foundation.Foundation, dir string, o *outpu
 	}
 	diags, err := reconcile.Check(ctx, f, r.manifest, r.lock, os.DirFS(dir))
 	if err != nil {
-		return o.fail(ExitFindings, err, "fix "+manifest.FileName)
+		return failure(o, err, ExitFindings, "fix "+manifest.FileName)
 	}
 	for _, d := range diags {
 		where := d.Path
@@ -195,12 +236,12 @@ func initFlags(flags *flag.FlagSet) func(context.Context, foundation.Foundation,
 		// Plan before writing anything, so a bad selection or var leaves
 		// the repository untouched.
 		if _, err := r.plan(ctx, f); err != nil {
-			return o.fail(ExitUsage, err, "")
+			return failure(o, err, ExitUsage, "")
 		}
 		if err := os.WriteFile(path, m.Marshal(), 0o644); err != nil {
 			return o.fail(ExitInternal, err, "")
 		}
-		return apply(ctx, f, r, false, o)
+		return apply(ctx, f, r, false, "; "+manifest.FileName+" was written, so finish with gk apply", o)
 	}
 }
 

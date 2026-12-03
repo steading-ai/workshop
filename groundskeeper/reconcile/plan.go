@@ -92,6 +92,12 @@ type Action struct {
 	overwriteRecord *manifest.LockedFile
 }
 
+// Resolution is the kind of change an overwrite makes of a Conflict, or
+// zero when overwriting can't resolve it, as with unbalanced markers.
+func (a Action) Resolution() Kind {
+	return a.resolution
+}
+
 // Changeset is a plan: what reconciliation would change, in order.
 type Changeset struct {
 	Actions []Action
