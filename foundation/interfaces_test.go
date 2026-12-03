@@ -16,6 +16,7 @@ const demoProto = `syntax = "proto3";
 
 package demo.v1;
 
+import "google/api/field_behavior.proto";
 import "steading/surface/v1/options.proto";
 
 // GreetService greets.
@@ -30,7 +31,7 @@ service GreetService {
 // GetGreetingRequest names who to greet.
 message GetGreetingRequest {
   // name is who to greet.
-  string name = 1;
+  string name = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 // GetGreetingResponse holds a greeting.
@@ -130,6 +131,15 @@ var _ = Describe("adopting the interfaces component", Ordered, Label("integratio
 		Expect(err).NotTo(HaveOccurred(), o)
 
 		write("proto/demo/v1/demo.proto", demoProto)
+		// A consumer adds googleapis after the managed section of buf.yaml
+		// (docs/consuming.md); Workshop's own buf.lock pins it, so the
+		// spec resolves nothing new.
+		bufYAML, err := os.ReadFile(filepath.Join(repo, "buf.yaml"))
+		Expect(err).NotTo(HaveOccurred())
+		write("buf.yaml", string(bufYAML)+"deps:\n  - buf.build/googleapis/googleapis\n")
+		lock, err := os.ReadFile(filepath.Join(workshopRoot, "buf.lock"))
+		Expect(err).NotTo(HaveOccurred())
+		write("buf.lock", string(lock))
 		write("cmd/demo/main.go", demoMain)
 		write("go.mod", "module example.test/demo\n\ngo 1.27.4\n\nrequire github.com/steading-ai/workshop v0.0.0\n\n"+
 			"replace github.com/steading-ai/workshop => "+workshopRoot+"\n\ntool (\n"+

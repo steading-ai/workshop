@@ -5,11 +5,13 @@
 version: v2
 managed:
   enabled: true
-  # Workshop's surface options keep their own Go package, which the
-  # generated surfaces import.
+  # Workshop's surface options and googleapis keep their own Go packages,
+  # which the generated code imports.
   disable:
     - file_option: go_package_prefix
       path: steading
+    - file_option: go_package_prefix
+      module: buf.build/googleapis/googleapis
   override:
     - file_option: go_package_prefix
       value: {{.go_package_prefix}}
