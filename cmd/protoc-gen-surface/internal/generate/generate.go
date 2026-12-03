@@ -235,13 +235,20 @@ func updateMask(m *protogen.Method) *surface.UpdateMask {
 	if mask == nil || mask.IsList() || mask.Message() == nil || mask.Message().FullName() != "google.protobuf.FieldMask" {
 		return nil
 	}
+	pkg := m.Input.Desc.ParentFile().Package()
+	var found *surface.UpdateMask
 	for _, fd := range m.Input.Fields {
 		d := fd.Desc
-		if !d.IsList() && !d.IsMap() && d.Message() != nil && string(d.Message().Name()) == resource {
-			return &surface.UpdateMask{Field: "update_mask", Resource: string(d.Name())}
+		if d.IsList() || d.IsMap() || d.Message() == nil || d.Message().FullName() != pkg.Append(protoreflect.Name(resource)) {
+			continue
 		}
+		if found != nil {
+			// Two fields could hold the resource, so neither is derived.
+			return nil
+		}
+		found = &surface.UpdateMask{Field: "update_mask", Resource: string(d.Name())}
 	}
-	return nil
+	return found
 }
 
 // inputs derives the method's positionals, flags, request_id and

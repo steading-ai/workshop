@@ -1,10 +1,12 @@
 package surfacemcp_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -94,6 +96,10 @@ var _ = Describe("Tools", Label("unit"), func() {
 		create := ts["create_thing"].Def.Annotations
 		Expect(*create.DestructiveHint).To(BeFalse())
 		Expect(create.IdempotentHint).To(BeFalse(), "a call without a request_id gets a new one")
+		Expect(examplev1.ThingServiceSurface.Methods[3].Name).To(Equal("UpdateThing"))
+		Expect(examplev1.ThingServiceSurface.Methods[3].Idempotent).To(BeTrue())
+		Expect(ts["update_thing"].Def.Annotations.IdempotentHint).To(BeFalse(), "IDEMPOTENT, but it takes a request_id")
+		Expect(ts["list_things"].Def.Annotations.ReadOnlyHint).To(BeTrue())
 	})
 
 	It("returns get_thing's result as one line of compact JSON in the codec's form", func() {
@@ -111,6 +117,21 @@ var _ = Describe("Tools", Label("unit"), func() {
 		Expect(sent).To(MatchRegexp(uuidV4))
 		Expect(object(text)).To(HaveKeyWithValue("request_id", sent))
 		Expect(text).To(HavePrefix(`{"thing":{"thing_id":"t9","title":"New"}`))
+	})
+
+	It("returns a minted request_id from a call whose response is empty", func() {
+		text, failed := callTool(tools(examplev1.ThingServiceSurface, svc)["delete_thing"], `{"thing_id":"t1"}`)
+		Expect(failed).To(BeFalse())
+		Expect(text).To(MatchRegexp(`^\{"request_id":"[0-9a-f-]{36}"\}$`))
+	})
+
+	It("logs the cause of a failed call, and never its arguments", func() {
+		var buf bytes.Buffer
+		ts := tools(examplev1.ThingServiceSurface, svc, surfacemcp.WithLog(slog.New(slog.NewTextHandler(&buf, nil))))
+		callTool(ts["get_thing"], `{"thing_id":"secret"}`)
+		Expect(buf.String()).To(ContainSubstring("dial tcp 10.0.0.1: secret"))
+		Expect(buf.String()).To(ContainSubstring("tool=get_thing"))
+		Expect(buf.String()).NotTo(ContainSubstring(`thing_id`))
 	})
 
 	It("sends a caller's request_id unchanged and doesn't echo it", func() {
@@ -165,6 +186,19 @@ var _ = Describe("Tools", Label("unit"), func() {
 		Expect(svc.Last("UpdateThing").(*examplev1.UpdateThingRequest).GetUpdateMask().GetPaths()).To(Equal([]string{"priority"}))
 	})
 
+	It("puts a field given as null in the derived mask, so the update clears it", func() {
+		callTool(tools(examplev1.ThingServiceSurface, svc)["update_thing"], `{"thing_id":"t1","thing":{"title":"x","priority":null}}`)
+		Expect(svc.Last("UpdateThing").(*examplev1.UpdateThingRequest).GetUpdateMask().GetPaths()).To(Equal([]string{"priority", "title"}))
+	})
+
+	It("refuses to derive an empty mask", func() {
+		text, failed := callTool(tools(examplev1.ThingServiceSurface, svc)["update_thing"], `{"thing_id":"t1","thing":{}}`)
+		Expect(failed).To(BeTrue())
+		Expect(object(text)).To(HaveKeyWithValue("code", "invalid_argument"))
+		Expect(object(text)["details"]).To(HaveKeyWithValue("field", "thing"))
+		Expect(svc.Last("UpdateThing")).To(BeNil())
+	})
+
 	It("leaves a mask alone on a method the table doesn't mark derivable", func() {
 		callTool(tools(examplev1.ThingServiceSurface, svc)["delete_thing"], `{"thing_id":"t1"}`)
 		Expect(svc.Last("DeleteThing").(*examplev1.DeleteThingRequest).GetUpdateMask()).To(BeNil())
@@ -212,6 +246,19 @@ var _ = Describe("A streaming tool", Label("unit"), func() {
 		Expect(r.Messages).To(HaveLen(10))
 		Expect(r.Cursor).To(Equal("c10"))
 		Expect(r.Truncated).To(BeNil())
+	})
+
+	It("isn't truncated when the stream ends at exactly the bound", func() {
+		r := watch(&fake.Service{Watch: 5}, 5)
+		Expect(r.Messages).To(HaveLen(5))
+		Expect(r.Truncated).To(BeNil())
+	})
+
+	It("fails when the stream fails, without leaking an untyped error", func() {
+		text, failed := callTool(tools(watchTable(50), &fake.Service{Watch: 3, WatchErr: errors.New("disk 10.0.0.1 gone")})["watch_thing"], `{"thing_id":"t1"}`)
+		Expect(failed).To(BeTrue())
+		Expect(object(text)).To(HaveKeyWithValue("tool", "watch_thing"))
+		Expect(text).NotTo(ContainSubstring("10.0.0.1"))
 	})
 
 	It("returns what it has when the stream goes quiet", func() {

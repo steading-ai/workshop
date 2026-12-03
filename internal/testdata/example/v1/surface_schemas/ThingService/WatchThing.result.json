@@ -14,6 +14,10 @@
     "cursor": {
       "type": "string",
       "description": "The last message's cursor; pass it as after to continue."
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "Present and true when more messages were waiting past the bound."
     }
   },
   "$defs": {

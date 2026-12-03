@@ -22,8 +22,10 @@ type received struct {
 // stream collects up to the method's stream_bound messages and returns
 // them with the last one's cursor, {"messages":[...],"cursor":"..."}. It
 // stops early when the stream ends or no message arrives within the idle
-// limit. When a message past the bound arrives, the result ends with
-// "truncated":true, and the cursor resumes before that message.
+// limit. When a message past the bound arrives within the idle limit, the
+// result ends with "truncated":true; one arriving later goes unreported, but
+// the cursor resumes before it either way. An error after some messages
+// fails the call; a caller resumes from its last cursor.
 func (c *call) stream(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	msg, minted, err := c.request(req)
 	if err != nil {

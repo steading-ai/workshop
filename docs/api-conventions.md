@@ -27,13 +27,14 @@ Rules for authors of proto files whose services Workshop turns into CLI commands
 - A `Watch` request takes `string after`, a cursor from an earlier stream, and resumes just after it. Empty starts from the beginning.
 - Every streamed message carries `string cursor`, its position.
 - A cursor is not a page token: never accept one where the other is expected.
-- The CLI streams `Watch` methods. They are not MCP tools unless the method opts in; an opted-in tool collects messages up to a count or time limit and returns them with the last `cursor`, to pass as `after` on the next call.
+- The CLI streams `Watch` methods. They are not MCP tools unless the method opts in; an opted-in tool collects messages up to its `stream_bound`, or until no message arrives for a while, and returns them with the last `cursor`, to pass as `after` on the next call, and with `truncated: true` when more were waiting past the bound.
 
 ## Mutations
 
 - Every mutating request has `string request_id`. A repeat by the same principal with the same `request_id` and the same request returns the original response. The same `request_id` with a different request is refused as key-reused. Never log it.
 - Callers may omit `request_id`: the CLI and MCP runtimes mint a UUIDv4, reuse it for their own retries within the call, and return it (in the MCP result's structured content, and in the CLI's JSON output or on stderr). An agent retrying after a timeout must pass the returned `request_id` back, or the mutation may run twice.
 - An `Update<Resource>` method whose request has a `google.protobuf.FieldMask update_mask` and a `<Resource>` field follows AIP-134. When a caller omits `update_mask`, the CLI and MCP runtimes fill it with the top-level fields of the resource the caller gave, so the update changes only those. A caller who sets a nested message replaces it whole.
+- A tool whose method takes `request_id` is never annotated `idempotentHint`, even when its `idempotency_level` is `IDEMPOTENT`: a caller repeating a call without the key gets a newly minted one, so the repeat takes effect again.
 - Mark a method destructive with `(steading.surface.v1.method).destructive = true` when it destroys state that can't be recovered: terminating an execution environment, cancelling running work, deleting data. A method that only adds (retrying a job keeps the old attempt) or whose effect can be reversed is not destructive.
 - The generator sets MCP annotations on every tool: `readOnlyHint: true` for `Get`, `List` and `Watch`; otherwise `readOnlyHint: false` and `destructiveHint` from the option, false unless set.
 

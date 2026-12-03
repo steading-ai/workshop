@@ -58,6 +58,7 @@ func (g *generator) schemas(pk *pkg, sv *service, m *method) error {
 			"properties", obj(
 				"messages", obj("type", "array", "maxItems", m.surface.StreamBound, "items", out.ref(m.m.Output.Desc)),
 				"cursor", obj("type", "string", "description", "The last message's cursor; pass it as after to continue."),
+				"truncated", obj("type", "boolean", "description", "Present and true when more messages were waiting past the bound."),
 			),
 		)
 	} else {

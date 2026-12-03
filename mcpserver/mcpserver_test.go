@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -197,6 +198,30 @@ var _ = Describe("A server", Label("unit"), func() {
 		Eventually(log.String).Should(ContainSubstring(`"msg":"mcp tool call","tool":"get_thing","client":"evil{\"level\":\"ERROR\"}[31m"`))
 		Expect(log.String()).NotTo(ContainSubstring(`\n`))
 		Expect(log.String()).NotTo(ContainSubstring(`\u001b`))
+	})
+})
+
+var _ = Describe("A handler's returned error", Label("unit"), func() {
+	It("reaches the client as a failed result saying internal error, with the cause only in the log", func(ctx SpecContext) {
+		log := &syncBuffer{}
+		tools, err := surfacemcp.Tools(examplev1.ThingServiceSurface, (&fake.Service{}).Client(),
+			surfacemcp.Wrap("get_thing", func(mcp.ToolHandler) mcp.ToolHandler {
+				return func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+					return nil, errors.New("dial tcp 10.0.0.1")
+				}
+			}))
+		Expect(err).NotTo(HaveOccurred())
+		s, err := mcpserver.New(mcpserver.Config{Name: "example", Version: "v0.0.0", Tools: tools, Log: slog.New(slog.NewJSONHandler(log, nil))})
+		Expect(err).NotTo(HaveOccurred())
+		ts := httptest.NewServer(s.Handler())
+		DeferCleanup(ts.Close)
+		res, err := httpSession(ctx, ts.URL).CallTool(ctx, &mcp.CallToolParams{Name: "get_thing", Arguments: map[string]any{"thing_id": "t1"}})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.IsError).To(BeTrue())
+		text := res.Content[0].(*mcp.TextContent).Text
+		Expect(text).To(ContainSubstring(`"message":"internal error"`))
+		Expect(text).NotTo(ContainSubstring("10.0.0.1"))
+		Eventually(log.String).Should(ContainSubstring(`"cause":"dial tcp 10.0.0.1"`))
 	})
 })
 

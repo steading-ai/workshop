@@ -21,6 +21,8 @@ import (
 	"unicode"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/steading-ai/workshop/rpcerror"
 )
 
 // Tool is one MCP tool: its definition and the handler that serves it.
@@ -144,14 +146,24 @@ func (s *Server) initialized(_ context.Context, req *mcp.InitializedRequest) {
 }
 
 // logged records each call of a tool: its name, the client's, how long it
-// took and whether it failed.
+// took and whether it failed. A handler's returned error, which the SDK
+// would send as text, becomes a failed result rendered by rpcerror, so an
+// untyped error reaches the client only as internal error; its cause goes
+// to the log.
 func (s *Server) logged(name string, h mcp.ToolHandler) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		start := time.Now()
 		res, err := h(ctx, req)
-		failed := err != nil || (res != nil && res.IsError)
-		s.log.Info("mcp tool call", "tool", name, "client", clientName(req.Session), "duration", time.Since(start), "failed", failed)
-		return res, err
+		attrs := []any{"tool", name, "client", clientName(req.Session), "duration", time.Since(start)}
+		if err != nil {
+			if cause := rpcerror.Cause(err); cause != nil {
+				attrs = append(attrs, "cause", cause.Error())
+			}
+			res = &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: string(rpcerror.RenderMCP(name, err, "", ""))}}}
+		}
+		attrs = append(attrs, "failed", res != nil && res.IsError)
+		s.log.Info("mcp tool call", attrs...)
+		return res, nil
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -44,6 +45,7 @@ type builder struct {
 	replace    map[string]mcpserver.Tool
 	add        []mcpserver.Tool
 	streamIdle time.Duration
+	log        *slog.Logger
 }
 
 // Wrap wraps the handler of the generated tool named name.
@@ -59,6 +61,12 @@ func Replace(name string, t mcpserver.Tool) Option {
 // Add adds t, a tool no procedure backs.
 func Add(t mcpserver.Tool) Option {
 	return func(b *builder) { b.add = append(b.add, t) }
+}
+
+// WithLog records the cause of each failed call, never its arguments,
+// result or idempotency key; without it causes are discarded.
+func WithLog(l *slog.Logger) Option {
+	return func(b *builder) { b.log = l }
 }
 
 // WithStreamIdle sets how long a streaming tool waits for the next message
@@ -77,6 +85,7 @@ func Tools(table surface.Table, client *connect.Client, opts ...Option) ([]mcpse
 		wrap:       map[string][]func(mcp.ToolHandler) mcp.ToolHandler{},
 		replace:    map[string]mcpserver.Tool{},
 		streamIdle: DefaultStreamIdle,
+		log:        slog.New(slog.DiscardHandler),
 	}
 	for _, opt := range opts {
 		opt(b)
@@ -157,7 +166,7 @@ func (b *builder) tool(table surface.Table, m surface.Method, client *connect.Cl
 		OutputSchema: json.RawMessage(result),
 		Annotations:  annotations(m),
 	}
-	c := &call{method: m, client: client, spec: spec(m), streamIdle: b.streamIdle}
+	c := &call{method: m, client: client, spec: spec(m), streamIdle: b.streamIdle, log: b.log}
 	h := c.unary
 	if m.Stream == surface.ServerStream {
 		h = c.stream
@@ -166,9 +175,10 @@ func (b *builder) tool(table surface.Table, m surface.Method, client *connect.Cl
 }
 
 // annotations marks a tool read-only when its method has no side effects,
-// and otherwise destructive and idempotent as its table says. A method
-// that takes a request_id isn't idempotent to a caller who omits it: each
-// such call gets a newly minted key, so the hint stays false.
+// and otherwise destructive and idempotent as its table says, except that a
+// method taking a request_id is never hinted idempotent: a caller who
+// repeats a call without the key gets a newly minted one each time, so the
+// repeat takes effect again (docs/api-conventions.md, Mutations).
 func annotations(m surface.Method) *mcp.ToolAnnotations {
 	a := &mcp.ToolAnnotations{ReadOnlyHint: m.ReadOnly}
 	if !m.ReadOnly {
@@ -199,6 +209,7 @@ type call struct {
 	client     *connect.Client
 	spec       connect.Spec
 	streamIdle time.Duration
+	log        *slog.Logger
 }
 
 // request decodes a call's arguments into the method's request, minting
@@ -234,8 +245,11 @@ func (c *call) request(req *mcp.CallToolRequest) (proto.Message, string, error) 
 	return msg, minted, nil
 }
 
-// deriveMask sets an omitted update_mask to the fields the caller gave in
-// the resource, by their proto names, so the update changes only those.
+// deriveMask sets an omitted update_mask to the top-level fields the
+// caller gave in the resource, by their proto names, so the update changes
+// only those. A field given as null is in the mask, so the update clears
+// it. A resource with no fields is refused rather than sent with an empty
+// mask, which an AIP-134 server reads as every field.
 func deriveMask(r protoreflect.Message, args []byte, um *surface.UpdateMask) error {
 	fd := r.Descriptor().Fields().ByName(protoreflect.Name(um.Field))
 	if r.Has(fd) {
@@ -250,6 +264,11 @@ func deriveMask(r protoreflect.Message, args []byte, um *surface.UpdateMask) err
 		if err := json.Unmarshal(raw, &resource); err != nil {
 			return rpcerror.New(surfacev1.CommonReason_COMMON_REASON_INVALID_ARGUMENT, um.Resource+" isn't a JSON object", rpcerror.WithMetadata("field", um.Resource))
 		}
+	}
+	if len(resource) == 0 {
+		return rpcerror.New(surfacev1.CommonReason_COMMON_REASON_INVALID_ARGUMENT,
+			um.Resource+" names no field to change; give the fields to change, or "+um.Field,
+			rpcerror.WithMetadata("field", um.Resource))
 	}
 	mask := &fieldmaskpb.FieldMask{Paths: sortedKeys(resource)}
 	r.Set(fd, protoreflect.ValueOfMessage(mask.ProtoReflect()))
@@ -295,6 +314,9 @@ func succeeded(out []byte) *mcp.CallToolResult {
 }
 
 func (c *call) failed(err error, minted string) *mcp.CallToolResult {
+	if cause := rpcerror.Cause(err); cause != nil {
+		c.log.Warn("mcp tool call failed", "tool", c.method.Tool.Name, "cause", cause.Error())
+	}
 	text := rpcerror.RenderMCP(c.method.Tool.Name, err, c.method.RequestIDField, minted)
 	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}}
 }

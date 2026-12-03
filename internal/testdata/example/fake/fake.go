@@ -24,6 +24,8 @@ type Service struct {
 	Watch int
 	// WatchHold keeps WatchThing open after its changes until the call ends.
 	WatchHold bool
+	// WatchErr, when set, is WatchThing's error after its changes.
+	WatchErr error
 	// DeleteErr, when set, is DeleteThing's error.
 	DeleteErr error
 
@@ -101,6 +103,9 @@ func (s *Service) Client() *connect.Client {
 					if err := stream.Send(&examplev1.WatchThingResponse{Cursor: fmt.Sprintf("c%d", i), Thing: &examplev1.Thing{ThingId: in.GetThingId()}}); err != nil {
 						return err
 					}
+				}
+				if s.WatchErr != nil {
+					return s.WatchErr
 				}
 				if s.WatchHold {
 					<-ctx.Done()
