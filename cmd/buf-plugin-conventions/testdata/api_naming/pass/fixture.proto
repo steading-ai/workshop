@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+import "steading/surface/v1/options.proto";
+
+// ThingService serves things.
+service ThingService {
+  // GetThing returns one thing.
+  rpc GetThing(GetThingRequest) returns (GetThingResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // WatchThing follows a thing's changes.
+  rpc WatchThing(WatchThingRequest) returns (stream WatchThingResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // RenameThing renames a thing, a verb other than the read verbs.
+  rpc RenameThing(RenameThingRequest) returns (RenameThingResponse);
+  // DescribeThing is deprecated, so its read verb isn't checked.
+  rpc DescribeThing(GetThingRequest) returns (GetThingResponse) {
+    option deprecated = true;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// GetThingRequest names a thing.
+message GetThingRequest {
+  // thing_id identifies the thing.
+  string thing_id = 1;
+}
+
+// GetThingResponse holds a thing.
+message GetThingResponse {
+  // name is the thing's name.
+  string name = 1;
+}
+
+// WatchThingRequest names a thing.
+message WatchThingRequest {
+  // thing_id identifies the thing.
+  string thing_id = 1;
+}
+
+// WatchThingResponse is one change.
+message WatchThingResponse {
+  // name is the thing's name after the change.
+  string name = 1;
+}
+
+// RenameThingRequest names a thing and its new name.
+message RenameThingRequest {
+  // thing_id identifies the thing.
+  string thing_id = 1;
+  // name is the new name.
+  string name = 2;
+  string request_id = 3;
+}
+
+// RenameThingResponse is empty.
+message RenameThingResponse {}

@@ -1127,10 +1127,10 @@ const file_example_v1_example_proto_rawDesc = "" +
 	"\vDeleteThing\x12\x1e.example.v1.DeleteThingRequest\x1a\x1f.example.v1.DeleteThingResponse\"\t\x8a\xe7\x18\x02\x18\x01\x90\x02\x02\x12Z\n" +
 	"\n" +
 	"WatchThing\x12\x1d.example.v1.WatchThingRequest\x1a\x1e.example.v1.WatchThingResponse\"\v\x8a\xe7\x18\x04\x10\x01 2\x90\x02\x010\x01\x1a\x90\x01\x9a\xe7\x18\x8b\x01\n" +
-	"\x88\x01Things are found with list_things and read with get_thing. Watch a thing with watch_thing, passing the last cursor as after to continue.2\xdf\x01\n" +
-	"\fAdminService\x12f\n" +
-	"\fCompactStore\x12\x1f.example.v1.CompactStoreRequest\x1a .example.v1.CompactStoreResponse\"\x13\x8a\xe7\x18\x0f\n" +
-	"\radmin compact\x12_\n" +
+	"\x88\x01Things are found with list_things and read with get_thing. Watch a thing with watch_thing, passing the last cursor as after to continue.2\xe2\x01\n" +
+	"\fAdminService\x12i\n" +
+	"\fCompactStore\x12\x1f.example.v1.CompactStoreRequest\x1a .example.v1.CompactStoreResponse\"\x16\x8a\xe7\x18\x0f\n" +
+	"\radmin compact\x90\x02\x02\x12_\n" +
 	"\rGetStoreStats\x12 .example.v1.GetStoreStatsRequest\x1a!.example.v1.GetStoreStatsResponse\"\t\x8a\xe7\x18\x02\x10\x01\x90\x02\x01\x1a\x06\x9a\xe7\x18\x02\x10\x02BHZFgithub.com/steading-ai/workshop/internal/testdata/example/v1;examplev1b\x06proto3"
 
 var (

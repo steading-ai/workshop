@@ -9,6 +9,10 @@ modules:
       use:
         - STANDARD
         - COMMENTS
+        - API
+      # API_FIELD_COMMENT replaces it (docs/api-lint.md).
+      except:
+        - COMMENT_FIELD
     breaking:
       use:
         - FILE
@@ -27,6 +31,9 @@ modules:
       use:
         - STANDARD
         - COMMENTS
+        - API
+      except:
+        - COMMENT_FIELD
   # Contracts protoc-gen-surface must refuse. Each breaks one surface rule
   # on purpose, so only buf's minimal rules apply.
   - path: cmd/protoc-gen-surface/testdata/refusals
@@ -37,3 +44,7 @@ modules:
         - PACKAGE_DIRECTORY_MATCH
 deps:
   - buf.build/googleapis/googleapis
+# The API conventions lint (docs/api-lint.md). Modules opt in by listing
+# its category, API, under lint.use.
+plugins:
+  - plugin: ["go", "tool", "buf-plugin-conventions"]

@@ -35,6 +35,7 @@ The repository has no remote and never gets one. Consumers resolve it through lo
 | `github.com/santhosh-tekuri/jsonschema/v6` | specs only, to validate generated JSON Schemas against the 2020-12 metaschema |
 | `golang.org/x/mod` | `devtool` release publishing |
 | `github.com/pelletier/go-toml/v2` | Groundskeeper manifest; `devtool.toml` |
+| `buf.build/go/bufplugin` | `cmd/buf-plugin-conventions` only: the API conventions lint is a buf check plugin, and this is buf's library for writing one |
 
 A module is added to `go.mod` only when a package first needs it, at its latest stable release (`go get <module>@latest`), and tools in `mise.toml` are likewise pinned to their latest release.
 

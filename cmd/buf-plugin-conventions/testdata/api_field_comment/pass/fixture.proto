@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+// Thing is a thing.
+message Thing {
+  // name is the thing's name.
+  string name = 1;
+  // labels are free-form tags; a map's own key and value need no comment.
+  map<string, string> labels = 2;
+  string request_id = 3;
+  int32 page_size = 4;
+  string page_token = 5;
+  string next_page_token = 6;
+}

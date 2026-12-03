@@ -1,6 +1,6 @@
 # API conventions
 
-Rules for authors of proto files whose services Workshop turns into CLI commands and MCP tools. `docs/adr/0002-api-conventions.md` records why each rule was chosen and what renaming would break. The shared options named here live in package `steading.surface.v1`, in `proto/steading/surface/v1/options.proto`, whose comments describe each option.
+Rules for authors of proto files whose services Workshop turns into CLI commands and MCP tools. `docs/adr/0002-api-conventions.md` records why each rule was chosen and what renaming would break, and `docs/api-lint.md` describes the `buf lint` rules that enforce them. The shared options named here live in package `steading.surface.v1`, in `proto/steading/surface/v1/options.proto`, whose comments describe each option.
 
 ## Naming
 
@@ -32,6 +32,7 @@ Rules for authors of proto files whose services Workshop turns into CLI commands
 ## Mutations
 
 - Every mutating request has `string request_id`. A repeat by the same principal with the same `request_id` and the same request returns the original response. The same `request_id` with a different request is refused as key-reused. Never log it.
+- A method marked `idempotency_level = IDEMPOTENT` may go without `request_id` when repeating it can't take effect twice, such as setting a value. Its comment then carries a line starting `Idempotent by construction:` that says why.
 - Callers may omit `request_id`: the CLI and MCP runtimes mint a UUIDv4, reuse it for their own retries within the call, and return it (in the MCP result's structured content, and in the CLI's JSON output or on stderr). An agent retrying after a timeout must pass the returned `request_id` back, or the mutation may run twice.
 - An `Update<Resource>` method whose request has a `google.protobuf.FieldMask update_mask` and a `<Resource>` field follows AIP-134. When a caller omits `update_mask`, the CLI and MCP runtimes fill it with the top-level fields of the resource the caller gave, so the update changes only those. A caller who sets a nested message replaces it whole.
 - A tool whose method takes `request_id` is never annotated `idempotentHint`, even when its `idempotency_level` is `IDEMPOTENT`: a caller repeating a call without the key gets a newly minted one, so the repeat takes effect again.

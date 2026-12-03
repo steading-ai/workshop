@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+import "steading/surface/v1/options.proto";
+
+// ThingService serves things.
+service ThingService {
+  // CancelThing cancels a thing, but takes no request_id.
+  rpc CancelThing(CancelThingRequest) returns (CancelThingResponse);
+  // SetThingName is IDEMPOTENT, but its comment doesn't say why it needs no request_id.
+  rpc SetThingName(SetThingNameRequest) returns (SetThingNameResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+// CancelThingRequest names a thing.
+message CancelThingRequest {
+  // thing_id identifies the thing.
+  string thing_id = 1;
+}
+
+// CancelThingResponse is empty.
+message CancelThingResponse {}
+
+// SetThingNameRequest names a thing and its name.
+message SetThingNameRequest {
+  // thing_id identifies the thing.
+  string thing_id = 1;
+  // name is the name to set.
+  string name = 2;
+}
+
+// SetThingNameResponse is empty.
+message SetThingNameResponse {}

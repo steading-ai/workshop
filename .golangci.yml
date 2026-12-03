@@ -51,6 +51,16 @@ linters:
             - golang.org/x/mod
             - github.com/pelletier/go-toml/v2
             - github.com/santhosh-tekuri/jsonschema/v6
+            - buf.build/go/bufplugin
+        # WR1: buf's plugin library, and the protovalidate and CEL modules it
+        # pulls in, belong to the conventions lint alone.
+        bufplugin-only-in-lint:
+          files:
+            - $all
+            - "!**/cmd/buf-plugin-conventions/**"
+          deny:
+            - pkg: buf.build/go/bufplugin
+              desc: only cmd/buf-plugin-conventions may use bufplugin (docs/adr/0001-repository.md)
         # WR1: the JSON Schema validator checks generated schemas in specs;
         # nothing Workshop ships validates schemas.
         jsonschema-only-in-specs:

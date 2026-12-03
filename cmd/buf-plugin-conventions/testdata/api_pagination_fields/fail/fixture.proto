@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+import "steading/surface/v1/options.proto";
+
+// ThingService serves things.
+service ThingService {
+  // ListThings returns a page of things, but takes no page_token.
+  rpc ListThings(ListThingsRequest) returns (ListThingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// ListThingsRequest selects a page.
+message ListThingsRequest {
+  int32 page_size = 1;
+}
+
+// ListThingsResponse holds a page.
+message ListThingsResponse {
+  // names are this page's things.
+  repeated string names = 1;
+  string next_page_token = 2;
+}

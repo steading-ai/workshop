@@ -258,7 +258,7 @@ var AdminServiceSurface = surface.Table{
 			NewResponse: func() proto.Message { return new(CompactStoreResponse) },
 			Stream:      surface.Unary,
 			Summary:     "CompactStore rewrites the store to reclaim space.",
-			Description: "CompactStore rewrites the store to reclaim space.",
+			Description: "CompactStore rewrites the store to reclaim space.\n\nIdempotent by construction: compacting a compacted store changes nothing.",
 			Commands:    []string{"admin compact"},
 			Flags: []surface.Flag{
 				{
@@ -268,6 +268,7 @@ var AdminServiceSurface = surface.Table{
 					Help:  "dry_run reports what would be reclaimed without rewriting.",
 				},
 			},
+			Idempotent:    true,
 			RequestSchema: "surface_schemas/AdminService/CompactStore.request.json",
 		},
 		{

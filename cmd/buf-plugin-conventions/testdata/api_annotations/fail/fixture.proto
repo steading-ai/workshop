@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+import "steading/surface/v1/options.proto";
+
+// ThingService serves things.
+service ThingService {
+  // GetThing is a read marked destructive.
+  rpc GetThing(GetThingRequest) returns (GetThingResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (steading.surface.v1.method).destructive = true;
+  }
+  // WatchThing is an MCP tool with no stream_bound.
+  rpc WatchThing(WatchThingRequest) returns (stream WatchThingResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (steading.surface.v1.method).mcp = MCP_EXPOSURE_INCLUDE;
+  }
+}
+
+// GetThingRequest names a thing.
+message GetThingRequest {
+  // thing_id identifies the thing.
+  string thing_id = 1;
+}
+
+// GetThingResponse holds a thing.
+message GetThingResponse {
+  // name is the thing's name.
+  string name = 1;
+}
+
+// WatchThingRequest names a thing.
+message WatchThingRequest {
+  // thing_id identifies the thing.
+  string thing_id = 1;
+  // after resumes just after this cursor.
+  string after = 2;
+}
+
+// WatchThingResponse is one change.
+message WatchThingResponse {
+  // cursor is this change's position.
+  string cursor = 1;
+}

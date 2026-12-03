@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+import "steading/surface/v1/options.proto";
+
+// ThingService serves things.
+service ThingService {
+  // DescribeThing returns one thing, with a read verb that isn't Get.
+  rpc DescribeThing(DescribeThingRequest) returns (DescribeThingResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// DescribeThingRequest names a thing.
+message DescribeThingRequest {
+  // thing_id identifies the thing.
+  string thing_id = 1;
+}
+
+// DescribeThingResponse holds a thing.
+message DescribeThingResponse {
+  // name is the thing's name.
+  string name = 1;
+}

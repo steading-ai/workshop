@@ -61,7 +61,10 @@ service AdminService {
   option (steading.surface.v1.service) = {mcp_mode: MCP_MODE_OPT_IN};
 
   // CompactStore rewrites the store to reclaim space.
+  //
+  // Idempotent by construction: compacting a compacted store changes nothing.
   rpc CompactStore(CompactStoreRequest) returns (CompactStoreResponse) {
+    option idempotency_level = IDEMPOTENT;
     option (steading.surface.v1.method) = {cli: ["admin compact"]};
   }
 

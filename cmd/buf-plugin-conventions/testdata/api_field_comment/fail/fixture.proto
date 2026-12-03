@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+// Thing is a thing.
+message Thing {
+  // name is the thing's name.
+  string name = 1;
+  string colour = 2;
+  string shade = 3 [deprecated = true];
+}
