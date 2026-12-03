@@ -4,7 +4,7 @@
 // sets them when it tags a release. Don't edit them by hand.
 package workshop
 
-import "strconv"
+import "github.com/steading-ai/workshop/version"
 
 const (
 	major = 0
@@ -12,7 +12,8 @@ const (
 	patch = 0
 )
 
-// Version is the module version, such as "v0.3.0".
-func Version() string {
-	return "v" + strconv.Itoa(major) + "." + strconv.Itoa(minor) + "." + strconv.Itoa(patch)
+// Version is the module version, such as v0.3.0, without build metadata.
+// Binaries report version.WithBuildInfo(workshop.Version()).
+func Version() version.Version {
+	return version.Version{Major: major, Minor: minor, Patch: patch}
 }
