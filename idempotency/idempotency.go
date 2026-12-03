@@ -1,0 +1,79 @@
+// Package idempotency makes a mutating unary Connect RPC take effect at most
+// once per idempotency key (WR10 in docs/requirements.md, decision 4 in
+// docs/adr/0002-api-conventions.md).
+//
+// A receipt is keyed by the caller's principal, the procedure and the
+// request's request_id, and holds a SHA-256 hash of the request and the
+// response's bytes. A repeat with the same hash gets the stored response;
+// one with a different hash is refused as key_reused. Scoping by principal
+// keeps one caller from replaying another's response.
+//
+// The receipt is written in the mutation's own transaction: Interceptor
+// hands the handler a pending receipt, and the handler adds ReceiptFor's
+// Write to the transaction that does the work. Work that fails leaves no
+// receipt, and of two racing calls only the one whose transaction commits
+// does the work; the interceptor answers the other from the winner's
+// receipt.
+//
+// The request_id value is never logged or put in an error (WR9).
+package idempotency
+
+import (
+	"context"
+	"crypto/sha256"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+)
+
+// Key identifies a receipt.
+type Key struct {
+	Principal string
+	Procedure string
+	RequestID string
+}
+
+// Receipt is what a Store holds for a Key.
+type Receipt struct {
+	// Hash is the request's Hash.
+	Hash [32]byte
+	// Response is the response's deterministic protobuf encoding.
+	Response []byte
+	// ExpiresAt is when the store may delete the receipt. It only bounds
+	// storage: a receipt the store still holds is honoured.
+	ExpiresAt time.Time
+}
+
+// Write is a receipt waiting to be committed. Its concrete type belongs to
+// the Store that made it, such as a DynamoDB transaction item; the caller
+// adds it to the transaction that does the work.
+type Write any
+
+// Store keeps receipts.
+type Store interface {
+	// Lookup returns the receipt for key, reading the latest committed
+	// state, and false when there is none.
+	Lookup(ctx context.Context, key Key) (Receipt, bool, error)
+	// ReceiptWrite returns a write that creates key's receipt only if none
+	// exists, so the transaction holding it fails when another committed
+	// first. It refuses a response the store can't hold.
+	ReceiptWrite(key Key, hash [32]byte, response []byte, expiresAt time.Time) (Write, error)
+}
+
+// Hash returns the SHA-256 of the procedure name and the request's
+// deterministic protobuf encoding.
+func Hash(procedure string, req proto.Message) [32]byte {
+	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(req)
+	if err != nil {
+		// A message that decoded from the wire re-encodes; failing here
+		// is a broken message type.
+		panic("idempotency: marshal request: " + err.Error())
+	}
+	h := sha256.New()
+	h.Write([]byte(procedure))
+	h.Write([]byte{0})
+	h.Write(data)
+	var sum [32]byte
+	h.Sum(sum[:0])
+	return sum
+}
