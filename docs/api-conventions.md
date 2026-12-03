@@ -40,7 +40,7 @@ Rules for authors of proto files whose services Workshop turns into CLI commands
 
 Errors carry an upper-snake-case reason (`BUILD_NOT_FOUND`), the domain of the API that raised it, metadata, and a `next_step` telling the caller what to do, in the shape of `google.rpc.ErrorInfo`, through Workshop's shared error detail. Clients branch on the reason, never on the message.
 
-A service declares its reasons as an enum whose values each set `(steading.surface.v1.enum_value)` with a `next_step` and a `default_code`, as `steading.surface.v1.CommonReason` does, and its specs check that with `rpcerror.RequireComplete`. Handlers return `rpcerror.New(reason, message, ...)`; any other error reaches the caller only as `internal` with the message `internal error`. A released message is never reworded.
+A service declares its reasons as an enum whose values each set `(steading.surface.v1.enum_value)` with a `next_step` and a `default_code`, as `steading.surface.v1.CommonReason` does, and its specs check that with `rpcerror.RequireComplete`. Handlers return `rpcerror.New(reason, message, ...)`. Any error that isn't a `*connect.Error` reaches the caller only as `internal` with the message `internal error`; a `*connect.Error`'s message reaches the caller as written, so handlers build one only with `rpcerror.New`. A released message is never reworded.
 
 ## Example
 

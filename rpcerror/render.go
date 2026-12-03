@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"strings"
 )
 
 // RenderCLI returns err as the one JSON object a CLI prints on stderr
@@ -21,18 +22,19 @@ func RenderCLI(err error, mintedRequestID string) []byte {
 // RenderMCP returns err as a failed MCP tool call's content: tool, code,
 // message, reason, details and next_step. When the runtime minted the
 // call's idempotency key, mintedKey, it adds it under mintedKeyField and
-// tells the caller to reuse it on retry.
+// tells the caller to reuse it on retry; with no field name, it adds
+// neither.
 func RenderMCP(tool string, err error, mintedKeyField, mintedKey string) []byte {
 	var o ordered
 	o.add("tool", tool)
 	next := fields(&o, err)
-	if mintedKey == "" {
+	if mintedKey == "" || mintedKeyField == "" {
 		o.add("next_step", next)
 		return o.bytes()
 	}
 	retry := "Retry with " + mintedKeyField + " " + mintedKey + ", so the call takes effect at most once."
 	if next != "" {
-		retry = next + ". " + retry
+		retry = strings.TrimRight(next, ".") + ". " + retry
 	}
 	o.add("next_step", retry)
 	o.add(mintedKeyField, mintedKey)

@@ -10,7 +10,7 @@ import (
 	surfacev1 "github.com/steading-ai/workshop/gen/steading/surface/v1"
 )
 
-// RequireComplete reports every value of a reason enum, other than its
+// RequireComplete reports every value of a reason enum, other than its zero
 // *_UNSPECIFIED value, that lacks a next_step or a default_code. A
 // service's specs call it on each reason enum it declares.
 func RequireComplete(e protoreflect.EnumDescriptor) error {
@@ -18,7 +18,7 @@ func RequireComplete(e protoreflect.EnumDescriptor) error {
 	values := e.Values()
 	for i := range values.Len() {
 		v := values.Get(i)
-		if strings.HasSuffix(string(v.Name()), "_UNSPECIFIED") {
+		if v.Number() == 0 && strings.HasSuffix(string(v.Name()), "_UNSPECIFIED") {
 			continue
 		}
 		s := valueSurface(v)

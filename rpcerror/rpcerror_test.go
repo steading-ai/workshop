@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 	. "github.com/onsi/ginkgo/v2"
@@ -51,6 +52,8 @@ func testReasons() protoreflect.EnumDescriptor {
 				value("TEST_REASON_UNSPECIFIED", 0, nil),
 				value("TEST_REASON_COMPLETE", 1, &surfacev1.EnumValueSurface{NextStep: "do the thing", DefaultCode: surfacev1.Code_CODE_FAILED_PRECONDITION}),
 				value("TEST_REASON_MISSING", 2, &surfacev1.EnumValueSurface{DefaultCode: surfacev1.Code_CODE_ABORTED}),
+				value("TEST_REASON_NO_CODE", 3, &surfacev1.EnumValueSurface{NextStep: "wait"}),
+				value("TEST_REASON_LATE_UNSPECIFIED", 4, nil),
 			},
 		}},
 	}, protoregistry.GlobalFiles)
@@ -104,6 +107,19 @@ var _ = Describe("New", Label("unit"), func() {
 		Expect(rendered(rpcerror.RenderCLI(err, ""))).To(HaveKeyWithValue("reason", "unknown"))
 	})
 
+	It("renders the zero value as reason unknown", func() {
+		err := rpcerror.New(surfacev1.CommonReason_COMMON_REASON_UNSPECIFIED, "no reason given")
+		Expect(err.Code()).To(Equal(connect.CodeUnknown))
+		Expect(rendered(rpcerror.RenderCLI(err, ""))).To(HaveKeyWithValue("reason", "unknown"))
+	})
+
+	It("maps every default_code onto the Connect code of the same number and name", func() {
+		for n := range int32(16) {
+			c := surfacev1.Code(n + 1)
+			Expect(connect.Code(c).String()).To(Equal(strings.ToLower(strings.TrimPrefix(c.String(), "CODE_"))))
+		}
+	})
+
 	It("takes a service's own reason enum", func() {
 		reasons := testReasons()
 		reason := dynamicpb.NewEnumType(reasons).New(1)
@@ -152,6 +168,20 @@ var _ = Describe("The renderings", Label("unit"), func() {
 			`{"code":"resource_exhausted","message":"rate limited","reason":"resource_exhausted","details":{},"next_step":"wait and retry with backoff","request_id":"01J0REQUEST"}` + "\n"))
 	})
 
+	It("render metadata as details, and an MCP result without a minted key as the CLI's", func() {
+		withMeta := rpcerror.New(surfacev1.CommonReason_COMMON_REASON_INVALID_ARGUMENT, "bad field", rpcerror.WithMetadata("field", "title"), rpcerror.WithMetadata("a", "b"))
+		Expect(string(rpcerror.RenderCLI(withMeta, ""))).To(ContainSubstring(`"details":{"a":"b","field":"title"}`))
+		m := rendered(rpcerror.RenderMCP("update_thing", withMeta, "request_id", ""))
+		Expect(m).NotTo(HaveKey("request_id"))
+		Expect(m).To(HaveKeyWithValue("next_step", "correct the field named in metadata and retry"))
+	})
+
+	It("leave out a minted key whose field has no name", func() {
+		m := rendered(rpcerror.RenderMCP("create_thing", err, "", "01J0KEY"))
+		Expect(m).NotTo(HaveKey(""))
+		Expect(m).To(HaveKeyWithValue("next_step", "wait and retry with backoff"))
+	})
+
 	It("tell an MCP caller to reuse a minted key", func() {
 		m := rendered(rpcerror.RenderMCP("create_thing", err, "request_id", "01J0KEY"))
 		Expect(m).To(HaveKeyWithValue("request_id", "01J0KEY"))
@@ -164,7 +194,12 @@ var _ = Describe("RequireComplete", Label("unit"), func() {
 		Expect(rpcerror.RequireComplete(surfacev1.CommonReason(0).Descriptor())).To(Succeed())
 	})
 
-	It("names a value missing its next_step", func() {
-		Expect(rpcerror.RequireComplete(testReasons())).To(MatchError("test.v1.TestReason.TEST_REASON_MISSING has no next_step"))
+	It("names each value missing its next_step or default_code, exempting only the zero value", func() {
+		err := rpcerror.RequireComplete(testReasons())
+		Expect(err).To(MatchError(ContainSubstring("test.v1.TestReason.TEST_REASON_MISSING has no next_step")))
+		Expect(err).To(MatchError(ContainSubstring("test.v1.TestReason.TEST_REASON_NO_CODE has no default_code")))
+		Expect(err).To(MatchError(ContainSubstring("test.v1.TestReason.TEST_REASON_LATE_UNSPECIFIED has no next_step")))
+		Expect(err.Error()).NotTo(ContainSubstring("TEST_REASON_UNSPECIFIED "))
+		Expect(err.Error()).NotTo(ContainSubstring("TEST_REASON_COMPLETE"))
 	})
 })

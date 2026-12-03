@@ -1,13 +1,14 @@
 // Package rpcerror builds the errors a Workshop service returns and renders
 // them for the CLI and MCP runtimes (WR8 in docs/requirements.md). Every
 // typed error carries a steading.surface.v1.ErrorDetail: a reason an agent
-// can branch on and a next step it can follow. An untyped error never shows
-// its text to a caller; it becomes internal with a fixed message, and its
-// cause stays in the process for the log.
+// can branch on and a next step it can follow. An error that isn't a
+// *connect.Error never shows its text to a caller; it becomes internal with
+// a fixed message, and its cause stays in the process for the log. A
+// *connect.Error's message reaches the caller as written, so a handler
+// builds one only with New.
 //
 // A released error message is part of the API: callers match on it, so it
-// is never reworded. Reviewers hold changes to that rule; nothing here can
-// enforce it.
+// is never reworded.
 package rpcerror
 
 import (
@@ -61,8 +62,8 @@ func WithCause(err error) Option { return func(o *options) { o.cause = err } }
 
 // New returns an error with reason, whose code is the reason value's
 // default_code unless WithCode overrides it, and whose next step is the
-// value's next_step. A value the binary doesn't know gives reason Unknown
-// and code unknown.
+// value's next_step. A value the binary doesn't know, or the zero value,
+// gives reason Unknown and code unknown.
 func New(reason protoreflect.Enum, msg string, opts ...Option) *connect.Error {
 	var o options
 	for _, opt := range opts {
@@ -75,7 +76,7 @@ func New(reason protoreflect.Enum, msg string, opts ...Option) *connect.Error {
 		Metadata: o.metadata,
 	}
 	code := connect.CodeUnknown
-	if v := desc.Values().ByNumber(reason.Number()); v != nil {
+	if v := desc.Values().ByNumber(reason.Number()); v != nil && v.Number() != 0 {
 		detail.Reason = strings.ToUpper(codec.EnumName(v))
 		if s := valueSurface(v); s != nil {
 			detail.NextStep = s.GetNextStep()
@@ -88,10 +89,13 @@ func New(reason protoreflect.Enum, msg string, opts ...Option) *connect.Error {
 		code = *o.code
 	}
 	err := connect.NewError(code, msg).WithCause(o.cause)
-	if d, derr := connectproto.NewErrorDetail(detail); derr == nil {
-		err = err.WithDetail(d)
+	d, derr := connectproto.NewErrorDetail(detail)
+	if derr != nil {
+		// Marshalling a generated message with only string fields can't
+		// fail; a failure is a broken build.
+		panic("rpcerror: marshal ErrorDetail: " + derr.Error())
 	}
-	return err
+	return err.WithDetail(d)
 }
 
 // valueSurface returns an enum value's steading.surface.v1.enum_value
