@@ -199,6 +199,13 @@ var _ = Describe("Tools", Label("unit"), func() {
 		Expect(svc.Last("UpdateThing")).To(BeNil())
 	})
 
+	It("refuses an update_mask given with no paths, which would change every field", func() {
+		text, failed := callTool(tools(examplev1.ThingServiceSurface, svc)["update_thing"], `{"thing_id":"t1","thing":{"title":"x"},"update_mask":[]}`)
+		Expect(failed).To(BeTrue())
+		Expect(object(text)["details"]).To(HaveKeyWithValue("field", "update_mask"))
+		Expect(svc.Last("UpdateThing")).To(BeNil())
+	})
+
 	It("leaves a mask alone on a method the table doesn't mark derivable", func() {
 		callTool(tools(examplev1.ThingServiceSurface, svc)["delete_thing"], `{"thing_id":"t1"}`)
 		Expect(svc.Last("DeleteThing").(*examplev1.DeleteThingRequest).GetUpdateMask()).To(BeNil())

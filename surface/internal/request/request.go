@@ -44,11 +44,16 @@ func SetKey(r protoreflect.Message, field string, mint func() string) string {
 // caller gave in the resource, by their proto names, so the update changes
 // only those. args is the request as the caller gave it, a JSON object. A
 // field given as null is in the mask, so the update clears it. A resource
-// with no fields is refused rather than sent with an empty mask, which an
-// AIP-134 server reads as every field.
+// with no fields, or a mask given with no paths, is refused rather than
+// sent as an empty mask, which an AIP-134 server reads as every field.
 func DeriveMask(r protoreflect.Message, args []byte, um *surface.UpdateMask) error {
 	fd := r.Descriptor().Fields().ByName(protoreflect.Name(um.Field))
 	if r.Has(fd) {
+		if len(r.Get(fd).Message().Interface().(*fieldmaskpb.FieldMask).GetPaths()) == 0 {
+			return rpcerror.New(surfacev1.CommonReason_COMMON_REASON_INVALID_ARGUMENT,
+				um.Field+" names no field; give the fields to change, or leave it out",
+				rpcerror.WithMetadata("field", um.Field))
+		}
 		return nil
 	}
 	var top map[string]json.RawMessage

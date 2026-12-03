@@ -56,6 +56,8 @@ import (
 
 	"github.com/steading-ai/workshop/cli"
 	"github.com/steading-ai/workshop/codec"
+	surfacev1 "github.com/steading-ai/workshop/gen/steading/surface/v1"
+	"github.com/steading-ai/workshop/rpcerror"
 	"github.com/steading-ai/workshop/surface"
 	"github.com/steading-ai/workshop/surface/internal/request"
 )
@@ -77,7 +79,9 @@ type Deps struct {
 	// RequestHook, when set, runs with the request decoded from the
 	// command line, for values the root command supplies, before the
 	// runtime mints a key or derives a mask. Its error fails the command
-	// with status 1 before anything is sent.
+	// with status 1 before anything is sent, rendered as cli.Run renders
+	// any error: one rpcerror.New built shows its message, and any other
+	// shows only "internal error".
 	RequestHook func(cmd *cobra.Command, m surface.Method, req proto.Message) error
 }
 
@@ -433,11 +437,37 @@ func withHooked(obj map[string]json.RawMessage, r protoreflect.Message, um *surf
 	return data
 }
 
+// read returns --file's contents. Its error names the file and says why
+// it couldn't be read, since that is the caller's to fix.
 func read(cmd *cobra.Command, path string) ([]byte, error) {
+	var data []byte
+	var err error
 	if path == "-" {
-		return io.ReadAll(cmd.InOrStdin())
+		data, err = io.ReadAll(cmd.InOrStdin())
+	} else {
+		data, err = os.ReadFile(path)
 	}
-	return os.ReadFile(path)
+	if err != nil {
+		return nil, rpcerror.New(surfacev1.CommonReason_COMMON_REASON_INVALID_ARGUMENT,
+			"--file "+path+" can't be read: "+readFailure(err), rpcerror.WithCause(err))
+	}
+	return data, nil
+}
+
+// readFailure says why a file couldn't be read without the rest of the
+// error's text.
+func readFailure(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "no such file"
+	case errors.Is(err, fs.ErrPermission):
+		return "permission denied"
+	}
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err.Error()
+	}
+	return err.Error()
 }
 
 // scalar returns a positional argument as the JSON value its field takes.
@@ -503,7 +533,7 @@ func flagJSON(v *value, f *pflag.Flag) (json.RawMessage, error) {
 		// Each value holds paths separated by commas, and a repeated
 		// flag's values add up to one list.
 		var paths []string
-		for _, s := range append([]string{v.single}, v.list...) {
+		for _, s := range v.list {
 			for p := range strings.SplitSeq(s, ",") {
 				if p = strings.TrimSpace(p); p != "" {
 					paths = append(paths, p)

@@ -20,8 +20,10 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/steading-ai/workshop/cli"
+	surfacev1 "github.com/steading-ai/workshop/gen/steading/surface/v1"
 	"github.com/steading-ai/workshop/internal/testdata/example/fake"
 	examplev1 "github.com/steading-ai/workshop/internal/testdata/example/v1"
+	"github.com/steading-ai/workshop/rpcerror"
 	"github.com/steading-ai/workshop/surface"
 	"github.com/steading-ai/workshop/surface/surfacecli"
 )
@@ -269,8 +271,29 @@ var _ = Describe("Build", Label("unit"), func() {
 		var out, errb bytes.Buffer
 		code := cli.Run(tree(), []string{"thing", "get", "--file", "-"}, iotest(errors.New("disk on fire")), &out, &errb, cli.WithContext(ctx))
 		Expect(code).To(Equal(cli.ExitFailure))
+		Expect(object(errb.String())).To(HaveKeyWithValue("message", "--file - can't be read: disk on fire"))
 		Expect(svc.Last("GetThing")).To(BeNil())
 	})
+
+	It("says which --file is missing", func(ctx SpecContext) {
+		missing := filepath.Join(GinkgoT().TempDir(), "nope.json")
+		r := run(ctx, "thing", "get", "--file", missing)
+		Expect(r.code).To(Equal(cli.ExitFailure))
+		Expect(object(r.stderr)).To(HaveKeyWithValue("message", "--file "+missing+" can't be read: no such file"))
+	})
+
+	DescribeTable("refuses an update mask given with no paths, which would change every field",
+		func(ctx SpecContext, args ...string) {
+			stdin = `{"update_mask":[]}`
+			r := run(ctx, append([]string{"thing", "update", "t1", "--thing", `{"title":"a"}`}, args...)...)
+			Expect(r.code).To(Equal(cli.ExitUsage), r.stderr)
+			Expect(r.stderr).To(ContainSubstring("update_mask names no field"))
+			Expect(svc.Last("UpdateThing")).To(BeNil())
+		},
+		Entry("an empty flag", "--update-mask", ""),
+		Entry("a flag of only commas", "--update-mask", ","),
+		Entry("an empty list in --file", "--file", "-"),
+	)
 
 	It("says why a derived mask is refused once, without repeating its code", func(ctx SpecContext) {
 		r := run(ctx, "thing", "update", "t1", "--thing", "{}")
@@ -366,10 +389,11 @@ var _ = Describe("Build", Label("unit"), func() {
 
 	It("fails the command with the request hook's error, before sending", func(ctx SpecContext) {
 		deps.RequestHook = func(*cobra.Command, surface.Method, proto.Message) error {
-			return errors.New("no project")
+			return rpcerror.New(surfacev1.CommonReason_COMMON_REASON_NOT_FOUND, "no project")
 		}
 		r := run(ctx, "thing", "get", "t1")
 		Expect(r.code).To(Equal(cli.ExitFailure))
+		Expect(object(r.stderr)).To(HaveKeyWithValue("message", "no project"))
 		Expect(svc.Last("GetThing")).To(BeNil())
 	})
 
