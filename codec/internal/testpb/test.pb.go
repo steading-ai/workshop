@@ -85,6 +85,57 @@ func (Priority) EnumDescriptor() ([]byte, []int) {
 	return file_test_proto_rawDescGZIP(), []int{0}
 }
 
+// HTTPMethod exercises the prefix of a multi-word enum name with an
+// acronym.
+type HTTPMethod int32
+
+const (
+	HTTPMethod_HTTP_METHOD_UNSPECIFIED HTTPMethod = 0
+	HTTPMethod_HTTP_METHOD_GET         HTTPMethod = 1
+	HTTPMethod_HTTP_METHOD_POST_FORM   HTTPMethod = 2
+)
+
+// Enum value maps for HTTPMethod.
+var (
+	HTTPMethod_name = map[int32]string{
+		0: "HTTP_METHOD_UNSPECIFIED",
+		1: "HTTP_METHOD_GET",
+		2: "HTTP_METHOD_POST_FORM",
+	}
+	HTTPMethod_value = map[string]int32{
+		"HTTP_METHOD_UNSPECIFIED": 0,
+		"HTTP_METHOD_GET":         1,
+		"HTTP_METHOD_POST_FORM":   2,
+	}
+)
+
+func (x HTTPMethod) Enum() *HTTPMethod {
+	p := new(HTTPMethod)
+	*p = x
+	return p
+}
+
+func (x HTTPMethod) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HTTPMethod) Descriptor() protoreflect.EnumDescriptor {
+	return file_test_proto_enumTypes[1].Descriptor()
+}
+
+func (HTTPMethod) Type() protoreflect.EnumType {
+	return &file_test_proto_enumTypes[1]
+}
+
+func (x HTTPMethod) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HTTPMethod.Descriptor instead.
+func (HTTPMethod) EnumDescriptor() ([]byte, []int) {
+	return file_test_proto_rawDescGZIP(), []int{1}
+}
+
 // Task has a field of every kind the codec encodes.
 type Task struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
@@ -119,6 +170,7 @@ type Task struct {
 	Sizes         []int64                `protobuf:"varint,26,rep,packed,name=sizes,proto3" json:"sizes,omitempty"`
 	Flags         map[bool]int32         `protobuf:"bytes,27,rep,name=flags,proto3" json:"flags,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	Fallback      *Priority              `protobuf:"varint,28,opt,name=fallback,proto3,enum=testpb.Priority,oneof" json:"fallback,omitempty"`
+	Method        HTTPMethod             `protobuf:"varint,29,opt,name=method,proto3,enum=testpb.HTTPMethod" json:"method,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -360,6 +412,13 @@ func (x *Task) GetFallback() Priority {
 	return Priority_PRIORITY_UNSPECIFIED
 }
 
+func (x *Task) GetMethod() HTTPMethod {
+	if x != nil {
+		return x.Method
+	}
+	return HTTPMethod_HTTP_METHOD_UNSPECIFIED
+}
+
 type isTask_Target interface {
 	isTask_Target()
 }
@@ -381,7 +440,7 @@ var File_test_proto protoreflect.FileDescriptor
 const file_test_proto_rawDesc = "" +
 	"\n" +
 	"\n" +
-	"test.proto\x12\x06testpb\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\"\xce\t\n" +
+	"test.proto\x12\x06testpb\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\"\xfa\t\n" +
 	"\x04Task\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12,\n" +
 	"\bpriority\x18\x02 \x01(\x0e2\x10.testpb.PriorityR\bpriority\x12\x12\n" +
@@ -415,7 +474,8 @@ const file_test_proto_rawDesc = "" +
 	"\bchecksum\x18\x19 \x01(\x06R\bchecksum\x12\x14\n" +
 	"\x05sizes\x18\x1a \x03(\x03R\x05sizes\x12-\n" +
 	"\x05flags\x18\x1b \x03(\v2\x17.testpb.Task.FlagsEntryR\x05flags\x121\n" +
-	"\bfallback\x18\x1c \x01(\x0e2\x10.testpb.PriorityH\x02R\bfallback\x88\x01\x01\x1aL\n" +
+	"\bfallback\x18\x1c \x01(\x0e2\x10.testpb.PriorityH\x02R\bfallback\x88\x01\x01\x12*\n" +
+	"\x06method\x18\x1d \x01(\x0e2\x12.testpb.HTTPMethodR\x06method\x1aL\n" +
 	"\fByOwnerEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12&\n" +
 	"\x05value\x18\x02 \x01(\x0e2\x10.testpb.PriorityR\x05value:\x028\x01\x1a7\n" +
@@ -435,7 +495,12 @@ const file_test_proto_rawDesc = "" +
 	"\vPRIORITY_P1\x10\x02\x12\x0f\n" +
 	"\vPRIORITY_P2\x10\x03\x12\x0f\n" +
 	"\vPRIORITY_P3\x10\x04\x12\x0f\n" +
-	"\vPRIORITY_P4\x10\x05B7Z5github.com/steading-ai/workshop/codec/internal/testpbb\x06proto3"
+	"\vPRIORITY_P4\x10\x05*Y\n" +
+	"\n" +
+	"HTTPMethod\x12\x1b\n" +
+	"\x17HTTP_METHOD_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fHTTP_METHOD_GET\x10\x01\x12\x19\n" +
+	"\x15HTTP_METHOD_POST_FORM\x10\x02B7Z5github.com/steading-ai/workshop/codec/internal/testpbb\x06proto3"
 
 var (
 	file_test_proto_rawDescOnce sync.Once
@@ -449,42 +514,44 @@ func file_test_proto_rawDescGZIP() []byte {
 	return file_test_proto_rawDescData
 }
 
-var file_test_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_test_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_test_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_test_proto_goTypes = []any{
 	(Priority)(0),                 // 0: testpb.Priority
-	(*Task)(nil),                  // 1: testpb.Task
-	nil,                           // 2: testpb.Task.ByOwnerEntry
-	nil,                           // 3: testpb.Task.ByIdEntry
-	nil,                           // 4: testpb.Task.FlagsEntry
-	(*fieldmaskpb.FieldMask)(nil), // 5: google.protobuf.FieldMask
-	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),   // 7: google.protobuf.Duration
-	(*wrapperspb.Int64Value)(nil), // 8: google.protobuf.Int64Value
-	(*structpb.Struct)(nil),       // 9: google.protobuf.Struct
-	(*structpb.Value)(nil),        // 10: google.protobuf.Value
+	(HTTPMethod)(0),               // 1: testpb.HTTPMethod
+	(*Task)(nil),                  // 2: testpb.Task
+	nil,                           // 3: testpb.Task.ByOwnerEntry
+	nil,                           // 4: testpb.Task.ByIdEntry
+	nil,                           // 5: testpb.Task.FlagsEntry
+	(*fieldmaskpb.FieldMask)(nil), // 6: google.protobuf.FieldMask
+	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 8: google.protobuf.Duration
+	(*wrapperspb.Int64Value)(nil), // 9: google.protobuf.Int64Value
+	(*structpb.Struct)(nil),       // 10: google.protobuf.Struct
+	(*structpb.Value)(nil),        // 11: google.protobuf.Value
 }
 var file_test_proto_depIdxs = []int32{
 	0,  // 0: testpb.Task.priority:type_name -> testpb.Priority
-	5,  // 1: testpb.Task.update_mask:type_name -> google.protobuf.FieldMask
+	6,  // 1: testpb.Task.update_mask:type_name -> google.protobuf.FieldMask
 	0,  // 2: testpb.Task.priorities:type_name -> testpb.Priority
-	2,  // 3: testpb.Task.by_owner:type_name -> testpb.Task.ByOwnerEntry
-	1,  // 4: testpb.Task.child:type_name -> testpb.Task
-	6,  // 5: testpb.Task.created_at:type_name -> google.protobuf.Timestamp
-	7,  // 6: testpb.Task.timeout:type_name -> google.protobuf.Duration
-	8,  // 7: testpb.Task.big:type_name -> google.protobuf.Int64Value
-	9,  // 8: testpb.Task.meta:type_name -> google.protobuf.Struct
-	10, // 9: testpb.Task.value:type_name -> google.protobuf.Value
-	3,  // 10: testpb.Task.by_id:type_name -> testpb.Task.ByIdEntry
-	1,  // 11: testpb.Task.children:type_name -> testpb.Task
-	4,  // 12: testpb.Task.flags:type_name -> testpb.Task.FlagsEntry
+	3,  // 3: testpb.Task.by_owner:type_name -> testpb.Task.ByOwnerEntry
+	2,  // 4: testpb.Task.child:type_name -> testpb.Task
+	7,  // 5: testpb.Task.created_at:type_name -> google.protobuf.Timestamp
+	8,  // 6: testpb.Task.timeout:type_name -> google.protobuf.Duration
+	9,  // 7: testpb.Task.big:type_name -> google.protobuf.Int64Value
+	10, // 8: testpb.Task.meta:type_name -> google.protobuf.Struct
+	11, // 9: testpb.Task.value:type_name -> google.protobuf.Value
+	4,  // 10: testpb.Task.by_id:type_name -> testpb.Task.ByIdEntry
+	2,  // 11: testpb.Task.children:type_name -> testpb.Task
+	5,  // 12: testpb.Task.flags:type_name -> testpb.Task.FlagsEntry
 	0,  // 13: testpb.Task.fallback:type_name -> testpb.Priority
-	0,  // 14: testpb.Task.ByOwnerEntry.value:type_name -> testpb.Priority
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	1,  // 14: testpb.Task.method:type_name -> testpb.HTTPMethod
+	0,  // 15: testpb.Task.ByOwnerEntry.value:type_name -> testpb.Priority
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_test_proto_init() }
@@ -501,7 +568,7 @@ func file_test_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_test_proto_rawDesc), len(file_test_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,

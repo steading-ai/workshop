@@ -21,9 +21,47 @@ type decoder struct {
 	lenient bool
 }
 
+// maxDepth bounds how deeply objects and arrays nest. Each level of a
+// recursive message re-reads the levels below it, so the bound also caps
+// the decoding cost of a body.
+const maxDepth = 100
+
 func unmarshal(data []byte, m proto.Message, lenient bool) error {
 	proto.Reset(m)
+	if err := checkDepth(data); err != nil {
+		return err
+	}
 	return decoder{lenient: lenient}.message("", data, m.ProtoReflect())
+}
+
+// checkDepth refuses JSON nested deeper than maxDepth, in one pass that
+// skips string contents.
+func checkDepth(data []byte) error {
+	depth := 0
+	inString, escaped := false, false
+	for _, c := range data {
+		switch {
+		case inString:
+			switch {
+			case escaped:
+				escaped = false
+			case c == '\\':
+				escaped = true
+			case c == '"':
+				inString = false
+			}
+		case c == '"':
+			inString = true
+		case c == '{' || c == '[':
+			depth++
+			if depth > maxDepth {
+				return errorf("", "nested more than %d levels deep", maxDepth)
+			}
+		case c == '}' || c == ']':
+			depth--
+		}
+	}
+	return nil
 }
 
 // field returns the path of a field below path.
@@ -131,7 +169,7 @@ func (d decoder) message(path string, data []byte, m protoreflect.Message) error
 		return d.fieldMask(path, data, m)
 	case wrappers[desc.FullName()]:
 		fd := desc.Fields().ByNumber(1)
-		v, err := d.scalar(path, fd, data)
+		v, err := d.singular(path, fd, data)
 		if err != nil {
 			return err
 		}
@@ -197,7 +235,7 @@ func (d decoder) fieldMask(path string, data []byte, m protoreflect.Message) err
 	paths := m.Mutable(m.Descriptor().Fields().ByNumber(1)).List()
 	for i, item := range items {
 		var s string
-		if err := json.Unmarshal(item, &s); err != nil {
+		if isNull(item) || json.Unmarshal(item, &s) != nil {
 			return errorf(fmt.Sprintf("%s[%d]", path, i), "want a field path string, got %s", kind(item))
 		}
 		paths.Append(protoreflect.ValueOfString(s))
@@ -239,6 +277,9 @@ func (d decoder) mapField(path string, fd protoreflect.FieldDescriptor, data []b
 		if err != nil {
 			return err
 		}
+		if m.Has(key) {
+			return errorf(p, "is the same key as another, %s", key.String())
+		}
 		if vd.Kind() == protoreflect.MessageKind || vd.Kind() == protoreflect.GroupKind {
 			if err := d.message(p, values[i], m.Mutable(key).Message()); err != nil {
 				return err
@@ -277,6 +318,9 @@ func mapKey(path string, fd protoreflect.FieldDescriptor, s string) (protoreflec
 
 // singular decodes one value of a field that isn't a message.
 func (d decoder) singular(path string, fd protoreflect.FieldDescriptor, data []byte) (protoreflect.Value, error) {
+	if isNull(data) && !holdsNull(fd) {
+		return protoreflect.Value{}, errorf(path, "want a value, got null")
+	}
 	if fd.Kind() == protoreflect.EnumKind {
 		return enumValue(path, fd.Enum(), data)
 	}
@@ -300,8 +344,10 @@ func enumValue(path string, e protoreflect.EnumDescriptor, data []byte) (protore
 	}
 	var n json.Number
 	if json.Unmarshal(data, &n) == nil {
+		// An open enum holds numbers it doesn't name, such as a value a
+		// newer schema added.
 		i, err := strconv.ParseInt(n.String(), 10, 32)
-		if err == nil && values.ByNumber(protoreflect.EnumNumber(i)) != nil {
+		if err == nil && (!e.IsClosed() || values.ByNumber(protoreflect.EnumNumber(i)) != nil) {
 			return protoreflect.ValueOfEnum(protoreflect.EnumNumber(i)), nil
 		}
 		return protoreflect.Value{}, errorf(path, "invalid value %s: want one of %s", n, strings.Join(legalEnumNames(e), ", "))
@@ -358,11 +404,24 @@ func numberText(path string, data []byte) (string, error) {
 	case json.Number:
 		n = v
 	case string:
+		if !isNumber(v) {
+			return "", errorf(path, "invalid number %q", v)
+		}
 		n = json.Number(v)
 	default:
 		return "", errorf(path, "want a number, got %s", kind(data))
 	}
 	return n.String(), nil
+}
+
+// isNumber reports whether s is a number in JSON's syntax, which leaves
+// out Go's hex, underscore, sign and named forms.
+func isNumber(s string) bool {
+	if s == "" || (s[0] != '-' && (s[0] < '0' || s[0] > '9')) {
+		return false
+	}
+	var n json.Number
+	return json.Unmarshal([]byte(s), &n) == nil
 }
 
 // integer parses s for an integer field: a decimal integer, or a number
@@ -417,6 +476,9 @@ func float(path string, fd protoreflect.FieldDescriptor, data []byte) (protorefl
 			return floatValue(fd, math.Inf(1)), nil
 		case "-Infinity":
 			return floatValue(fd, math.Inf(-1)), nil
+		}
+		if !isNumber(s) {
+			return protoreflect.Value{}, errorf(path, "invalid number %q", s)
 		}
 	} else {
 		var n json.Number

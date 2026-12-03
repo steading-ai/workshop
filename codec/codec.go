@@ -9,7 +9,8 @@
 //   - an int64 or uint64 is a JSON number when a float64 holds it exactly,
 //     and a string otherwise (MarshalNumeric);
 //   - a google.protobuf.FieldMask is an array of proto field names;
-//   - the other well-known types keep their protobuf JSON form
+//   - the other well-known types, such as Timestamp, Struct and Any, keep
+//     their protobuf JSON form, camel-case names included
 //     (https://protobuf.dev/programming-guides/json/).
 //
 // A server decodes strictly: an unknown field is an error naming it, since
@@ -41,8 +42,11 @@ func Marshal(m proto.Message) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// Unmarshal decodes data into m strictly: an unknown or repeated field is
-// an error. Every error is an *Error naming the field's path.
+// Unmarshal decodes data into m strictly: an unknown field is an error.
+// Every error is an *Error naming the field's path.
+//
+// Both Unmarshal and UnmarshalLenient refuse a field or map key given
+// twice, null for an element, and JSON nested more than 100 levels deep.
 func Unmarshal(data []byte, m proto.Message) error {
 	return unmarshal(data, m, false)
 }
@@ -191,7 +195,7 @@ func (c *Codec) UnmarshalRead(_ context.Context, src io.Reader, msg any) error {
 		return err
 	}
 	if err := unmarshal(data, m, c.lenient); err != nil {
-		return connect.NewError(connect.CodeInvalidArgument, err.Error())
+		return connect.NewError(connect.CodeInvalidArgument, err.Error()).WithCause(err)
 	}
 	return nil
 }

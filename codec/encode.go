@@ -58,8 +58,8 @@ func encodeMessage(b *bytes.Buffer, m protoreflect.Message) error {
 		if err != nil {
 			return err
 		}
-		b.Write(data)
-		return nil
+		// protojson varies its whitespace from one binary to another.
+		return json.Compact(b, data)
 	}
 	b.WriteByte('{')
 	first := true

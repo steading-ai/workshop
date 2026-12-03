@@ -13,6 +13,7 @@ import (
 	. "github.com/onsi/gomega"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
+	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
 	"github.com/steading-ai/workshop/codec"
@@ -66,6 +67,90 @@ var _ = Describe("Enums", Label("unit"), func() {
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(out)).To(Equal(`{"priorities":["p0","p4"],"by_owner":{"a":"p3","b":"p1"}}`))
+	})
+})
+
+var _ = Describe("Enum names", Label("unit"), func() {
+	It("strip a multi-word prefix with an acronym", func() {
+		out, err := codec.Marshal(&testpb.Task{Method: testpb.HTTPMethod_HTTP_METHOD_POST_FORM})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(out)).To(Equal(`{"method":"post_form"}`))
+		var m testpb.Task
+		Expect(codec.Unmarshal([]byte(`{"method":"get"}`), &m)).To(Succeed())
+		Expect(m.GetMethod()).To(Equal(testpb.HTTPMethod_HTTP_METHOD_GET))
+	})
+
+	It("writes and reads back a number an open enum doesn't name", func() {
+		in := &testpb.Task{Priority: 99}
+		out, err := codec.Marshal(in)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(out)).To(Equal(`{"priority":99}`))
+		var m testpb.Task
+		Expect(codec.Unmarshal(out, &m)).To(Succeed())
+		Expect(proto.Equal(&m, in)).To(BeTrue())
+	})
+
+	It("reads the unspecified value by name but doesn't offer it", func() {
+		var m testpb.Task
+		Expect(codec.Unmarshal([]byte(`{"fallback":"unspecified"}`), &m)).To(Succeed())
+		Expect(m.Fallback).NotTo(BeNil())
+		err := codec.Unmarshal([]byte(`{"priority":"nope"}`), &m)
+		Expect(err).NotTo(MatchError(ContainSubstring("unspecified")))
+	})
+})
+
+var _ = Describe("Strictness", Label("unit"), func() {
+	DescribeTable("refuses, in both modes,",
+		func(data, want string) {
+			for _, unmarshal := range []func([]byte, proto.Message) error{codec.Unmarshal, codec.UnmarshalLenient} {
+				var m testpb.Task
+				Expect(unmarshal([]byte(data), &m)).To(MatchError(ContainSubstring(want)))
+			}
+		},
+		Entry("null in a list", `{"labels":[null]}`, "labels[0]: want a value, got null"),
+		Entry("null in a field mask", `{"update_mask":[null]}`, "update_mask[0]"),
+		Entry("null as a map value", `{"by_id":{"1":null}}`, "got null"),
+		Entry("null for an enum element", `{"priorities":[null]}`, "priorities[0]"),
+		Entry("null in a nested message's list", `{"children":[{"labels":[null]}]}`, "children[0].labels[0]"),
+		Entry("two keys for one map entry", `{"by_id":{"1":"a","01":"b"}}`, "same key"),
+		Entry("a hex integer", `{"size":"0x1p4"}`, "invalid number"),
+		Entry("a signed integer string", `{"size":"+5"}`, "invalid number"),
+		Entry("Go's spelling of infinity", `{"ratio":"inf"}`, "invalid number"),
+		Entry("Go's spelling of NaN", `{"ratio":"nan"}`, "invalid number"),
+		Entry("deep nesting", strings.Repeat(`{"child":`, 101)+`{}`+strings.Repeat(`}`, 101), "nested more than 100"),
+	)
+
+	It("skips a null field as unset", func() {
+		var m testpb.Task
+		Expect(codec.Unmarshal([]byte(`{"name":null,"child":null}`), &m)).To(Succeed())
+		Expect(proto.Equal(&m, &testpb.Task{})).To(BeTrue())
+	})
+
+	It("reads base64 in standard and URL-safe forms, padded or not", func() {
+		for _, s := range []string{`"-_8="`, `"-_8"`, `"+/8="`, `"+/8"`} {
+			var m testpb.Task
+			Expect(codec.Unmarshal([]byte(`{"blob":`+s+`}`), &m)).To(Succeed())
+			Expect(m.GetBlob()).To(Equal([]byte{0xfb, 0xff}))
+		}
+	})
+
+	It("reads integers in exponent form only when whole", func() {
+		var m testpb.Task
+		Expect(codec.Unmarshal([]byte(`{"size":1.5e3}`), &m)).To(Succeed())
+		Expect(m.GetSize()).To(Equal(int64(1500)))
+		Expect(codec.Unmarshal([]byte(`{"size":1.5}`), &m)).To(MatchError(ContainSubstring("invalid integer")))
+	})
+
+	It("refuses an unknown field inside a well-known type only when strict", func() {
+		var m testpb.Task
+		Expect(codec.Unmarshal([]byte(`{"created_at":"not a time"}`), &m)).To(MatchError(HavePrefix("created_at: ")))
+		Expect(codec.Unmarshal([]byte(`{"meta":{"anything":{"goes":1}}}`), &m)).To(Succeed())
+	})
+
+	It("writes well-known types compactly", func() {
+		out, err := codec.Marshal(&testpb.Task{Meta: &structpb.Struct{Fields: map[string]*structpb.Value{"a": structpb.NewNumberValue(1)}}})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(out)).To(Equal(`{"meta":{"a":1}}`))
 	})
 })
 
@@ -133,6 +218,13 @@ var _ = Describe("Connect codecs", Label("unit"), func() {
 		m, err := decode(codec.Client(), `{"priorty":"p1","name":"x"}`)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(m.GetName()).To(Equal("x"))
+	})
+
+	It("Server keeps the codec's error as the cause", func() {
+		_, err := decode(codec.Server(), `{"priority":"urgent"}`)
+		var cerr *codec.Error
+		Expect(errors.As(err, &cerr)).To(BeTrue())
+		Expect(cerr.Path).To(Equal("priority"))
 	})
 
 	It("Client still refuses a bad value for a known field", func() {
