@@ -44,6 +44,7 @@ linters:
             - github.com/spf13/pflag
             - github.com/modelcontextprotocol/go-sdk
             - github.com/aws/aws-sdk-go-v2
+            - github.com/aws/smithy-go
             - github.com/aws/aws-lambda-go
             - github.com/onsi/ginkgo/v2
             - github.com/onsi/gomega
@@ -57,6 +58,8 @@ linters:
             - "!**/lambdahttp/**"
           deny:
             - pkg: github.com/aws/aws-sdk-go-v2
+              desc: only idempotency/dynamostore and lambdahttp may use the AWS SDK (docs/adr/0001-repository.md)
+            - pkg: github.com/aws/smithy-go
               desc: only idempotency/dynamostore and lambdahttp may use the AWS SDK (docs/adr/0001-repository.md)
             - pkg: github.com/aws/aws-lambda-go
               desc: only lambdahttp may use aws-lambda-go (docs/adr/0001-repository.md)

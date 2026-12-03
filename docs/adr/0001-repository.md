@@ -19,22 +19,23 @@ The repository has no remote and never gets one. Consumers resolve it through lo
 
 ### Dependency allowlist
 
-| Module | Version when first pinned | Where |
-|---|---|---|
-| `connectrpc.com/connect/v2` | v2.0.2 | RPC runtime, error and logging interceptors |
-| `google.golang.org/protobuf` | as Connect requires | generated code, codec |
-| `google.golang.org/genproto/googleapis/api` | as needed | `google.api.field_behavior` |
-| `github.com/spf13/cobra` | v1.10.2 | `cli`, `surface` CLI runtime |
-| `github.com/spf13/pflag` | v1.1.0 | `cli`, `surface` CLI runtime |
-| `github.com/modelcontextprotocol/go-sdk` | v1.8.0 | `mcpserver`, `surface/surfacemcp` only |
-| `github.com/aws/aws-sdk-go-v2` | as needed | `idempotency/dynamostore` only |
-| `github.com/aws/aws-lambda-go` | as needed | `lambdahttp` only |
-| `github.com/onsi/ginkgo/v2` | v2.34.0 | specs |
-| `github.com/onsi/gomega` | v1.44.0 | specs |
-| `golang.org/x/mod` | as needed | `devtool` release publishing |
-| `github.com/pelletier/go-toml/v2` | as needed | Groundskeeper manifest |
+| Module | Where |
+|---|---|
+| `connectrpc.com/connect/v2` | RPC runtime, error and logging interceptors |
+| `google.golang.org/protobuf` | generated code, codec |
+| `google.golang.org/genproto/googleapis/api` | `google.api.field_behavior` |
+| `github.com/spf13/cobra` | `cli`, `surface` CLI runtime |
+| `github.com/spf13/pflag` | `cli`, `surface` CLI runtime |
+| `github.com/modelcontextprotocol/go-sdk` | `mcpserver`, `surface/surfacemcp` only |
+| `github.com/aws/aws-sdk-go-v2` | `idempotency/dynamostore` only |
+| `github.com/aws/smithy-go` | `idempotency/dynamostore` only, for typed AWS errors |
+| `github.com/aws/aws-lambda-go` | `lambdahttp` only |
+| `github.com/onsi/ginkgo/v2` | specs |
+| `github.com/onsi/gomega` | specs |
+| `golang.org/x/mod` | `devtool` release publishing |
+| `github.com/pelletier/go-toml/v2` | Groundskeeper manifest |
 
-A module is added to `go.mod` only when a package first needs it, at the version listed.
+A module is added to `go.mod` only when a package first needs it, at its latest stable release (`go get <module>@latest`), and tools in `mise.toml` are likewise pinned to their latest release.
 
 ## Alternatives rejected
 

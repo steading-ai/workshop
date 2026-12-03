@@ -1,6 +1,6 @@
 # Workshop
 
-Workshop is the Go module of engineering capabilities that Steading products share: libraries, generators, linters and test utilities. Groundskeeper, the engine that makes a versioned engineering foundation executable with `gk init` and `gk apply`, lives under `groundskeeper/`, and Steading's own foundation under `foundation/`. Read `docs/requirements.md` for the numbered requirements and `docs/adr/` for the decisions, starting with `docs/adr/0001-repository.md`.
+Workshop is the Go module of engineering capabilities that Steading products share: libraries, generators, linters and test utilities. Groundskeeper, the engine that makes a versioned engineering foundation executable with `gk init` and `gk apply`, belongs under `groundskeeper/`, and Steading's own foundation under `foundation/`. Read `docs/requirements.md` for the numbered requirements and `docs/adr/` for the decisions, starting with `docs/adr/0001-repository.md`.
 
 The repository is local only. It has no remote and never gets one; consumers resolve it through local tags and a file-system Go proxy.
 
