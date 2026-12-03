@@ -28,6 +28,12 @@ var (
 	toolVersion = regexp.MustCompile(`[0-9]+(\.[0-9]+)*`)
 	projectSlug = regexp.MustCompile(`[a-z][a-z0-9-]*`)
 	boolean     = regexp.MustCompile(`true|false`)
+	byteCount   = regexp.MustCompile(`[0-9]+`)
+	relDir      = regexp.MustCompile(`[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*`)
+	importPath  = regexp.MustCompile(`[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*`)
+	// shellCommand is a command placed in a TOML string as it is, so it
+	// can't hold what TOML would need escaped.
+	shellCommand = regexp.MustCompile(`[^"\\\n]+`)
 )
 
 // Steading returns the foundation, at Workshop's version.
@@ -69,7 +75,9 @@ func Steading() gkf.Foundation {
 					{Path: ".mise/tasks/generate", Source: "generate", Class: gkf.Managed, Mode: 0o755},
 					{Path: ".mise/tasks/check-generated", Source: "check-generated", Class: gkf.Managed, Mode: 0o755},
 					{Path: ".mise/tasks/test", Source: "test", Class: gkf.Managed, Mode: 0o755},
-					{Path: "devtool.toml", Source: "devtool.toml", Class: gkf.Scaffolded},
+					// A section, so interfaces can add its own sections to the
+					// same file.
+					{Path: "devtool.toml", Source: "devtool.toml", Class: gkf.ManagedSection, Section: "tasks"},
 				},
 				Requires: []string{"tools"},
 			},
@@ -84,6 +92,32 @@ func Steading() gkf.Foundation {
 				},
 				Vars: []gkf.Var{
 					{Name: "proto", Default: "false", Pattern: boolean, Usage: "true when the repository has protobuf under proto/, to lint it with buf"},
+				},
+				Requires: []string{"tools", "tasks"},
+			},
+			{
+				Name:    "interfaces",
+				Summary: "buf generation with protoc-gen-go, protoc-gen-connect-go and protoc-gen-surface, the API conventions lint, and MCP footprint budgets",
+				// The buf templates are .tmpl, so buf never reads them as
+				// Workshop's own configuration.
+				Files: sub("interfaces"),
+				Entries: []gkf.Entry{
+					{Path: "buf.gen.yaml", Source: "buf.gen.yaml.tmpl", Class: gkf.Managed},
+					{Path: "buf.yaml", Source: "buf.yaml.tmpl", Class: gkf.ManagedSection, Section: "interfaces"},
+					// One section, so buf generate always runs before footprint.
+					{Path: "devtool.toml", Source: "devtool.toml", Class: gkf.ManagedSection, Section: "interfaces"},
+					// Copies of proto/steading/surface/v1, which a unit spec keeps
+					// identical.
+					{Path: "third_party/steading/surface/v1/options.proto", Source: "surface/options.proto", Class: gkf.Managed},
+					{Path: "third_party/steading/surface/v1/error.proto", Source: "surface/error.proto", Class: gkf.Managed},
+				},
+				Vars: []gkf.Var{
+					{Name: "proto_module_dir", Default: "proto", Pattern: relDir, Usage: "the directory of the repository's own protos, a buf module"},
+					{Name: "go_package_prefix", Required: true, Pattern: importPath, Usage: "the Go import path of the gen directory, such as github.com/steading-ai/thresh/gen"},
+					{Name: "describe_cmd", Required: true, Pattern: shellCommand, Usage: "the shell command printing the MCP describe output, such as go run ./cmd/thresh mcp --describe"},
+					{Name: "footprint_total", Default: "40000", Pattern: byteCount, Usage: "the bytes every MCP tool may put in a model's context together"},
+					{Name: "footprint_per_tool", Default: "4000", Pattern: byteCount, Usage: "the bytes one MCP tool may put in a model's context"},
+					{Name: "footprint_instructions", Default: "2000", Pattern: byteCount, Usage: "the bytes of the MCP server's instructions"},
 				},
 				Requires: []string{"tools", "tasks"},
 			},

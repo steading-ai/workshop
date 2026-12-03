@@ -14,6 +14,7 @@ import (
 	"github.com/steading-ai/workshop/foundation"
 	gkf "github.com/steading-ai/workshop/groundskeeper/foundation"
 	"github.com/steading-ai/workshop/groundskeeper/gk"
+	"github.com/steading-ai/workshop/internal/devtool"
 )
 
 func component(name string) gkf.Component {
@@ -94,6 +95,54 @@ var _ = Describe("the steading foundation", Label("unit"), func() {
 		Expect(render(agents, "AGENTS.md", gkf.Vars{"project": "thresh"})).To(ContainSubstring("Branch `thresh-<node number>`"))
 	})
 
+	Describe("the interfaces component", func() {
+		vars := gkf.Vars{"go_package_prefix": "example.test/demo/gen", "describe_cmd": "go run ./cmd/demo mcp --describe"}
+
+		It("adds buf generation and the footprint check to devtool.toml, after tasks' section, with its budgets", func() {
+			interfaces := component("interfaces")
+			var doc string
+			doc += render(component("tasks"), "devtool.toml", nil)
+			for _, e := range interfaces.Entries {
+				if e.Path == "devtool.toml" {
+					resolved, err := interfaces.Resolve(vars)
+					Expect(err).NotTo(HaveOccurred())
+					out, err := interfaces.Render(e, resolved)
+					Expect(err).NotTo(HaveOccurred())
+					doc += string(out)
+				}
+			}
+			c, err := devtool.ParseConfig([]byte(doc))
+			Expect(err).NotTo(HaveOccurred(), doc)
+			Expect(c.Generators).To(Equal([]devtool.Generator{
+				{Name: "protobuf", Run: []string{"buf", "generate"}},
+				{Name: "interface-footprint", Run: []string{"go", "tool", "devtool", "footprint", "--describe-cmd", "go run ./cmd/demo mcp --describe"}},
+			}))
+			Expect(c.Footprint).To(Equal(devtool.Budget{Total: 40000, PerTool: 4000, Instructions: 2000}))
+		})
+
+		It("generates into gen under the Go package prefix, from the proto module", func() {
+			out := render(component("interfaces"), "buf.gen.yaml", gkf.Vars{"go_package_prefix": "example.test/demo/gen", "describe_cmd": "x", "proto_module_dir": "api/proto"})
+			Expect(out).To(ContainSubstring("value: example.test/demo/gen\n"))
+			Expect(out).To(ContainSubstring("- directory: api/proto\n"))
+			for _, plugin := range []string{"protoc-gen-go", "protoc-gen-connect-go", "protoc-gen-surface"} {
+				Expect(out).To(ContainSubstring(`["go", "tool", "` + plugin + `"]`))
+			}
+		})
+
+		It("ships Workshop's surface protos unchanged", func() {
+			for _, name := range []string{"options.proto", "error.proto"} {
+				want, err := os.ReadFile(filepath.Join("..", "proto", "steading", "surface", "v1", name))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(render(component("interfaces"), "third_party/steading/surface/v1/"+name, vars)).To(Equal(string(want)), name)
+			}
+		})
+
+		It("refuses a describe command TOML would need escaped", func() {
+			_, err := component("interfaces").Resolve(gkf.Vars{"go_package_prefix": "example.test/demo/gen", "describe_cmd": `sh -c "x"`})
+			Expect(err).To(MatchError(ContainSubstring("describe_cmd")))
+		})
+	})
+
 	It("makes the mise tasks executable one-line delegations to devtool", func() {
 		tasks := component("tasks")
 		for _, e := range tasks.Entries {
@@ -118,7 +167,7 @@ var _ = Describe("the steading foundation", Label("unit"), func() {
 			stderr.Reset()
 			return gk.Run(context.Context(ctx), foundation.Steading(), append(args, "-C", dir, "-o", "json"), nil, &stdout, &stderr)
 		}
-		Expect(run("init", "--var", "project=demo")).To(Equal(gk.ExitOK), stderr.String())
+		Expect(run("init", "--var", "project=demo", "--var", "go_package_prefix=example.test/demo/gen", "--var", "describe_cmd=go run ./cmd/demo --describe")).To(Equal(gk.ExitOK), stderr.String())
 
 		after := []byte("\n## More notes\n\nAfter the section.\n")
 		agents := filepath.Join(dir, "AGENTS.md")

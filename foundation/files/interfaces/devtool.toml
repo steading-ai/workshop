@@ -1,0 +1,16 @@
+# Go code from the protos under {{.proto_module_dir}}, by buf.gen.yaml, then
+# the MCP interface's bytes in interface-footprint.json, within the budgets
+# below. Keep this section after any generator of the repository's that
+# shapes the MCP interface; gk finds the section wherever it is.
+[[generator]]
+name = "protobuf"
+run = ["buf", "generate"]
+
+[[generator]]
+name = "interface-footprint"
+run = ["go", "tool", "devtool", "footprint", "--describe-cmd", "{{.describe_cmd}}"]
+
+[footprint]
+total = {{.footprint_total}}
+per_tool = {{.footprint_per_tool}}
+instructions = {{.footprint_instructions}}

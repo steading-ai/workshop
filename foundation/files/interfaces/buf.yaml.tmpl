@@ -1,0 +1,20 @@
+# Managed by the steading foundation's interfaces component, up to gk:end.
+# The repository adds deps and breaking rules after the section.
+version: v2
+modules:
+  - path: {{.proto_module_dir}}
+    lint:
+      use:
+        - STANDARD
+        - COMMENTS
+        - API
+      # API_FIELD_COMMENT replaces it (Workshop's docs/api-lint.md).
+      except:
+        - COMMENT_FIELD
+  # Workshop's surface options, which gk apply keeps at Workshop's version.
+  - path: third_party
+    lint:
+      use:
+        - MINIMAL
+plugins:
+  - plugin: ["go", "tool", "buf-plugin-conventions"]

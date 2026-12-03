@@ -71,7 +71,10 @@ var _ = Describe("adopting the steading foundation", Ordered, Label("integration
 		Expect(os.WriteFile(filepath.Join(repo, "AGENTS.md"), own, 0o644)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(repo, "mise.toml"), miseToml, 0o644)).To(Succeed())
 
-		out2, err = run(ctx, gkBin, "init", "--var", "project=demo", "-o", "text")
+		// Every component but interfaces, whose devtool features this
+		// release may predate; the interfaces spec adopts it.
+		out2, err = run(ctx, gkBin, "init", "--var", "project=demo", "-o", "text",
+			"--component", "editor", "--component", "tools", "--component", "tasks", "--component", "checks", "--component", "agents")
 		Expect(err).NotTo(HaveOccurred(), out2)
 
 		agents := filepath.Join(repo, "AGENTS.md")
