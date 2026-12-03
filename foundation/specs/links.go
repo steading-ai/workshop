@@ -11,10 +11,17 @@ import (
 )
 
 var (
-	inlineLink    = regexp.MustCompile(`\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)`)
-	referenceLink = regexp.MustCompile(`^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?`)
-	inlineCode    = regexp.MustCompile("`[^`]*`")
-	hasScheme     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
+	// inlineLink's target is in angle brackets, which may hold spaces, or
+	// bare, which may hold one level of balanced parentheses.
+	inlineLink = regexp.MustCompile(`\]\(\s*(?:<([^>\n]*)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+"[^"]*")?\s*\)`)
+	// referenceLink is a link reference definition; a label starting with
+	// ^ is a footnote's, not a link's.
+	referenceLink = regexp.MustCompile(`^\s{0,3}\[[^\]^][^\]]*\]:\s*(?:<([^>\n]*)>|(\S+))`)
+	// fenceLine is a line opening or closing a code fence: its run of
+	// backticks or tildes, and what follows it.
+	fenceLine  = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
+	inlineCode = regexp.MustCompile("`[^`]*`")
+	hasScheme  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 )
 
 // CheckDocLinks reports each relative link, inline or a reference
@@ -39,14 +46,17 @@ func CheckDocLinks(root, dir string) error {
 		for sc.Scan() {
 			n++
 			line := sc.Text()
-			if trimmed := strings.TrimLeft(line, " "); strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			if m := fenceLine.FindStringSubmatch(line); m != nil {
 				switch {
 				case fence == "":
-					fence = trimmed[:3]
-				case strings.HasPrefix(trimmed, fence):
+					fence = m[1]
+					continue
+				case m[1][0] == fence[0] && len(m[1]) >= len(fence) && strings.TrimSpace(m[2]) == "":
+					// A closing fence is the opener's character, at least
+					// as many of it, and nothing else.
 					fence = ""
+					continue
 				}
-				continue
 			}
 			if fence != "" {
 				continue
@@ -54,10 +64,10 @@ func CheckDocLinks(root, dir string) error {
 			line = inlineCode.ReplaceAllString(line, "")
 			var targets []string
 			for _, m := range inlineLink.FindAllStringSubmatch(line, -1) {
-				targets = append(targets, m[1])
+				targets = append(targets, m[1]+m[2])
 			}
 			if m := referenceLink.FindStringSubmatch(line); m != nil {
-				targets = append(targets, m[1])
+				targets = append(targets, m[1]+m[2])
 			}
 			for _, t := range targets {
 				if file, ok := linkedFile(root, path, t); ok {

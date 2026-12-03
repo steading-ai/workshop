@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/onsi/ginkgo/v2"
@@ -118,11 +119,16 @@ func GuardTree() func() {
 	}
 }
 
+// snapshot records the files under dir, outside hidden directories and
+// node_modules, which no spec writes and which can be large.
 func snapshot(dir string) map[string]fileState {
 	out := map[string]fileState{}
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
+		}
+		if d.IsDir() && path != dir && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
+			return filepath.SkipDir
 		}
 		info, err := d.Info()
 		if err != nil {

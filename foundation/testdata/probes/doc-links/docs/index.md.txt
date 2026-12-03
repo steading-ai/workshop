@@ -1,11 +1,15 @@
 # Probe
 
-See [the other page](other.md#a-heading), [a missing page](missing.md), [the root](/go.mod), [a site](https://example.com/x.md) and [a heading](#probe).
+See [the other page](other.md#a-heading), [a missing page](missing.md), [the root](/go.mod), [a site](https://example.com/x.md), [a heading](#probe), [parentheses](a_(b).md), [a spaced name](<my page.md>) and [a missing spaced name](<no page.md>).[^1]
 
 Code such as `[x](nope.md)` links nowhere.
 
-```markdown
+````markdown
+```bash
 [fenced](fenced.md)
 ```
+````
 
 [ref]: gone.md
+
+[^1]: a footnote, not a link

@@ -89,7 +89,7 @@ var _ = Describe("adopting the steading foundation", Ordered, Label("integration
 			[]byte("steps: Mapping<String, Config.Step | Config.Group> = new {\n    [\"repo-step\"] { check = \"echo repo-step\" }\n}"), 1)
 		Expect(os.WriteFile(steps, data, 0o644)).To(Succeed())
 
-		Expect(os.WriteFile(filepath.Join(repo, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(repo, "main.go"), []byte("// Command demo does nothing.\npackage main\n\nfunc main() {}\n"), 0o644)).To(Succeed())
 		for _, args := range [][]string{
 			{"x", "--", "go", "mod", "init", "example.test/demo"},
 			{"x", "--", "go", "get", "-tool", "github.com/steading-ai/workshop/cmd/devtool@latest"},

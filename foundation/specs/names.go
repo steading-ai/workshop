@@ -13,7 +13,7 @@ import (
 // containers and leaves are Ginkgo's nodes that take a text first, with
 // their focused, pending and excluded forms.
 var (
-	containers = ginkgoNames("Describe", "Context", "When", "DescribeTable")
+	containers = ginkgoNames("Describe", "Context", "When", "DescribeTable", "DescribeTableSubtree")
 	leaves     = ginkgoNames("It", "Specify", "Entry")
 	entries    = ginkgoNames("Entry")
 )

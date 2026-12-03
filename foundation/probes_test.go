@@ -156,8 +156,9 @@ var _ = Describe("each rule, against a probe that breaks it", Label("unit"), fun
 
 	It("doc-links: refuses a relative link to a missing file, inline or by reference, outside code", func() {
 		err := specs.CheckDocLinks(probe("doc-links"), "docs")
-		Expect(err).To(MatchError(HavePrefix(specs.RuleDocLinks + ": 2 problems")))
+		Expect(err).To(MatchError(HavePrefix(specs.RuleDocLinks + ": 3 problems")))
 		Expect(err.Error()).To(ContainSubstring("docs/index.md:3: links to missing.md, which doesn't exist"))
-		Expect(err.Error()).To(ContainSubstring("docs/index.md:11: links to gone.md, which doesn't exist"))
+		Expect(err.Error()).To(ContainSubstring("docs/index.md:3: links to no page.md, which doesn't exist"))
+		Expect(err.Error()).To(ContainSubstring("docs/index.md:13: links to gone.md, which doesn't exist"))
 	})
 })

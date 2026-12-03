@@ -20,6 +20,9 @@ linters:
     - unparam
   settings:
     revive:
+      # Configuring a rule turns revive's default rules off unless this
+      # keeps them.
+      enable-default-rules: true
       rules:
         # Ginkgo and Gomega are written as a DSL; every other dot import is
         # still refused.
