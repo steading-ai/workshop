@@ -1,0 +1,16 @@
+# DynamoDB Local for integration specs, started by testkit.Up under a
+# project name of its own. Port 8000 is published on a free host port;
+# Compose.Port("dynamodb", 8000) finds it.
+services:
+  dynamodb:
+    # amazon/dynamodb-local 3.3.2, AWS's image on Docker Hub.
+    image: amazon/dynamodb-local:3.3.2@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86
+    command: ["-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb"]
+    ports:
+      - "127.0.0.1::8000"
+    healthcheck:
+      # The image has bash but neither curl nor wget.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8000"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
