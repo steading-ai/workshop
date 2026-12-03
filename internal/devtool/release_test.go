@@ -1,6 +1,7 @@
 package devtool_test
 
 import (
+	"archive/zip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,7 +40,11 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 	// and module cache.
 	isolated := func(extra ...string) []string {
 		home := GinkgoT().TempDir()
-		return append([]string{
+		var cache []string
+		if c := os.Getenv("GOCACHE"); c != "" {
+			cache = []string{"GOCACHE=" + c}
+		}
+		return append(append([]string{
 			"HOME=" + home,
 			"PATH=" + os.Getenv("PATH"),
 			"GIT_CONFIG_GLOBAL=/dev/null",
@@ -51,8 +56,7 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 			"GOWORK=off",
 			"GOMODCACHE=" + filepath.Join(home, "gomodcache"),
 			"GOPATH=" + filepath.Join(home, "gopath"),
-			"GOCACHE=" + os.Getenv("GOCACHE"),
-		}, extra...)
+		}, cache...), extra...)
 	}
 	run := func(cwd string, env []string, name string, args ...string) (string, error) {
 		cmd := exec.Command(name, args...)
@@ -119,10 +123,15 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 		write("untracked.go", "package mod\n")
 		out, err := devtool("release-local")
 		Expect(err).NotTo(HaveOccurred(), out)
-		listing, err := run(dir, isolated(), "unzip", "-l", filepath.Join(proxyDir, "example.test", "mod", "@v", "v0.1.0.zip"))
-		Expect(err).NotTo(HaveOccurred(), listing)
-		Expect(listing).To(ContainSubstring("example.test/mod@v0.1.0/version.go"))
-		Expect(listing).NotTo(ContainSubstring("untracked.go"))
+		z, err := zip.OpenReader(filepath.Join(proxyDir, "example.test", "mod", "@v", "v0.1.0.zip"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(z.Close)
+		var names []string
+		for _, f := range z.File {
+			names = append(names, f.Name)
+		}
+		Expect(names).To(ContainElement("example.test/mod@v0.1.0/version.go"))
+		Expect(names).NotTo(ContainElement(ContainSubstring("untracked.go")))
 	})
 
 	It("releases twice with increasing versions, both listed", func() {
@@ -179,6 +188,28 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 		}, "tag v0.1.0 already exists"),
 	)
 
+	It("refuses before committing or tagging when the proxy already has the version", func() {
+		at := filepath.Join(proxyDir, "example.test", "mod", "@v")
+		Expect(os.MkdirAll(at, 0o755)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(at, "v0.1.0.zip"), []byte("elsewhere"), 0o644)).To(Succeed())
+		head := gitIn("rev-parse", "HEAD")
+		out, err := devtool("release-local")
+		Expect(err).To(HaveOccurred())
+		Expect(out).To(ContainSubstring("v0.1.0 is already published"))
+		Expect(tags()).To(BeEmpty())
+		Expect(gitIn("rev-parse", "HEAD")).To(Equal(head))
+		Expect(gitIn("status", "--porcelain")).To(BeEmpty())
+	})
+
+	It("releases when the constants already say the next version", func() {
+		write("version.go", strings.Replace(versionFile, "minor = 0", "minor = 1", 1))
+		gitIn("commit", "--quiet", "-am", "set the version by hand")
+		out, err := devtool("release-local")
+		Expect(err).NotTo(HaveOccurred(), out)
+		Expect(out).To(ContainSubstring("released v0.1.0"))
+		Expect(gitIn("log", "-1", "--format=%s", "v0.1.0")).To(Equal("chore(release): v0.1.0"))
+	})
+
 	It("leaves an existing tag where it was", func() {
 		gitIn("switch", "--quiet", "-c", "elsewhere")
 		write("other.go", "package mod\n")
@@ -215,6 +246,14 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 			out, err := devtool("check-generated")
 			Expect(err).To(HaveOccurred())
 			Expect(out).To(ContainSubstring("generated code is stale: gen.go"))
+		})
+
+		It("ignores output in paths git ignores", func() {
+			write("gen.go", "package mod\n")
+			write(".gitignore", "out/\n")
+			write("devtool.toml", "[[generator]]\nname = \"stamp\"\nrun = [\"sh\", \"-c\", \"printf 'package mod\\\\n' > gen.go && mkdir -p out && date > out/a\"]\n")
+			out, err := devtool("check-generated")
+			Expect(err).NotTo(HaveOccurred(), out)
 		})
 
 		It("generate writes it", func() {

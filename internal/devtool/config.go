@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -48,7 +49,7 @@ func ParseConfig(data []byte) (Config, error) {
 		if errors.As(err, &strict) && len(strict.Errors) > 0 {
 			e := strict.Errors[0]
 			row, _ := e.Position()
-			return Config{}, fmt.Errorf("%s:%d: unknown key %q", ConfigFile, row, joinKey(e.Key()))
+			return Config{}, fmt.Errorf("%s:%d: unknown key %q", ConfigFile, row, strings.Join(e.Key(), "."))
 		}
 		var decodeErr *toml.DecodeError
 		if errors.As(err, &decodeErr) {
@@ -66,15 +67,4 @@ func ParseConfig(data []byte) (Config, error) {
 		}
 	}
 	return c, nil
-}
-
-func joinKey(key []string) string {
-	out := ""
-	for i, k := range key {
-		if i > 0 {
-			out += "."
-		}
-		out += k
-	}
-	return out
 }

@@ -56,11 +56,16 @@ func CheckGenerated(ctx context.Context, root string, c Config, out io.Writer) e
 	if err != nil {
 		return err
 	}
+	if after, err = dropIgnored(ctx, root, files, after); err != nil {
+		return err
+	}
 	var stale []string
 	for _, f := range unionSorted(files, after) {
-		before, errBefore := os.ReadFile(filepath.Join(root, f))
-		now, errNow := os.ReadFile(filepath.Join(tmp, f))
-		if errors.Is(errBefore, fs.ErrNotExist) != errors.Is(errNow, fs.ErrNotExist) || !bytes.Equal(before, now) {
+		same, err := sameFile(filepath.Join(root, f), filepath.Join(tmp, f))
+		if err != nil {
+			return err
+		}
+		if !same {
 			stale = append(stale, f)
 		}
 	}
@@ -89,6 +94,63 @@ func repoFiles(ctx context.Context, root string) ([]string, error) {
 	}
 	slices.Sort(files)
 	return slices.Compact(files), nil
+}
+
+// dropIgnored removes from after the paths that are new to the copy and
+// that root's git ignores, so output a repository deliberately doesn't
+// track never counts as stale.
+func dropIgnored(ctx context.Context, root string, before, after []string) ([]string, error) {
+	var added []string
+	for _, f := range after {
+		if _, found := slices.BinarySearch(before, f); !found {
+			added = append(added, f)
+		}
+	}
+	if len(added) == 0 {
+		return after, nil
+	}
+	// check-ignore exits 1 when it ignores nothing.
+	out, err := gitInput(ctx, root, strings.Join(added, "\x00")+"\x00", "check-ignore", "--stdin", "-z")
+	if err != nil && strings.TrimSpace(out) != "" {
+		return nil, err
+	}
+	ignored := map[string]bool{}
+	for f := range strings.SplitSeq(out, "\x00") {
+		ignored[f] = f != ""
+	}
+	return slices.DeleteFunc(after, func(f string) bool { return ignored[f] }), nil
+}
+
+// sameFile reports whether a and b are both absent, or both present with
+// the same kind, mode and content (a symlink's content is its target).
+func sameFile(a, b string) (bool, error) {
+	ia, errA := os.Lstat(a)
+	ib, errB := os.Lstat(b)
+	switch {
+	case errors.Is(errA, fs.ErrNotExist) && errors.Is(errB, fs.ErrNotExist):
+		return true, nil
+	case errors.Is(errA, fs.ErrNotExist) || errors.Is(errB, fs.ErrNotExist):
+		return false, nil
+	case errA != nil:
+		return false, errA
+	case errB != nil:
+		return false, errB
+	case ia.Mode() != ib.Mode():
+		return false, nil
+	}
+	read := os.ReadFile
+	if ia.Mode()&fs.ModeSymlink != 0 {
+		read = func(p string) ([]byte, error) { t, err := os.Readlink(p); return []byte(t), err }
+	}
+	ca, err := read(a)
+	if err != nil {
+		return false, err
+	}
+	cb, err := read(b)
+	if err != nil {
+		return false, err
+	}
+	return bytes.Equal(ca, cb), nil
 }
 
 func walkFiles(root string) ([]string, error) {

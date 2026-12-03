@@ -21,7 +21,8 @@ import (
 // ~/.cache/steading/goproxy.
 func ProxyDir() (string, error) {
 	if dir := os.Getenv("STEADING_GOPROXY_DIR"); dir != "" {
-		return dir, nil
+		// A file:// GOPROXY needs an absolute path.
+		return filepath.Abs(dir)
 	}
 	cache := os.Getenv("XDG_CACHE_HOME")
 	if cache == "" {
@@ -38,22 +39,15 @@ func ProxyDir() (string, error) {
 // proxyDir: its .info, .mod and .zip, all taken from the tag, never from
 // the working tree, and its version added to the sorted list.
 func Publish(ctx context.Context, root, tag, proxyDir string) error {
-	if !semver.IsValid(tag) || semver.Canonical(tag) != tag {
-		return fmt.Errorf("publish: %q is not a canonical version", tag)
+	ref := "refs/tags/" + tag
+	if err := checkPublishable(ctx, root, ref, tag, proxyDir); err != nil {
+		return err
 	}
-	gomod, err := git(ctx, root, "show", tag+":go.mod")
+	path, gomod, dir, err := moduleAt(ctx, root, ref, proxyDir)
 	if err != nil {
 		return err
 	}
-	path := modfile.ModulePath([]byte(gomod))
-	if path == "" {
-		return fmt.Errorf("publish: go.mod at %s names no module", tag)
-	}
-	escaped, err := module.EscapePath(path)
-	if err != nil {
-		return err
-	}
-	commitTime, err := git(ctx, root, "log", "-1", "--format=%cI", tag)
+	commitTime, err := git(ctx, root, "log", "-1", "--format=%cI", ref)
 	if err != nil {
 		return err
 	}
@@ -62,16 +56,8 @@ func Publish(ctx context.Context, root, tag, proxyDir string) error {
 		return fmt.Errorf("publish: commit time of %s: %w", tag, err)
 	}
 
-	dir := filepath.Join(proxyDir, escaped, "@v")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	if _, err := os.Stat(filepath.Join(dir, tag+".zip")); err == nil {
-		return fmt.Errorf("publish: %s is already in %s, and a published version never changes", tag, dir)
-	}
-
 	var zipped bytes.Buffer
-	if err := zip.CreateFromVCS(&zipped, module.Version{Path: path, Version: tag}, root, tag, ""); err != nil {
+	if err := zip.CreateFromVCS(&zipped, module.Version{Path: path, Version: tag}, root, ref, ""); err != nil {
 		return err
 	}
 	info, err := json.Marshal(struct {
@@ -95,6 +81,49 @@ func Publish(ctx context.Context, root, tag, proxyDir string) error {
 		return err
 	}
 	return addToList(filepath.Join(dir, "list"), tag)
+}
+
+// moduleAt reads go.mod at rev and returns the module path, the go.mod
+// text and the module's @v directory in proxyDir.
+func moduleAt(ctx context.Context, root, rev, proxyDir string) (path, gomod, dir string, err error) {
+	gomod, err = git(ctx, root, "show", rev+":go.mod")
+	if err != nil {
+		return "", "", "", err
+	}
+	path = modfile.ModulePath([]byte(gomod))
+	if path == "" {
+		return "", "", "", fmt.Errorf("go.mod at %s names no module", rev)
+	}
+	escaped, err := module.EscapePath(path)
+	if err != nil {
+		return "", "", "", err
+	}
+	return path, gomod, filepath.Join(proxyDir, escaped, "@v"), nil
+}
+
+// checkPublishable reports why the module at rev can't be published as
+// tag into proxyDir: tag isn't a canonical version, the proxy already has
+// it, or the proxy's directory can't be written.
+func checkPublishable(ctx context.Context, root, rev, tag, proxyDir string) error {
+	if !semver.IsValid(tag) || semver.Canonical(tag) != tag {
+		return fmt.Errorf("%q is not a canonical version", tag)
+	}
+	_, _, dir, err := moduleAt(ctx, root, rev, proxyDir)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(dir, tag+".zip")); err == nil {
+		return fmt.Errorf("%s is already published in %s, and a published version never changes", tag, dir)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("the proxy directory can't be created: %w", err)
+	}
+	probe, err := os.CreateTemp(dir, ".writable-*")
+	if err != nil {
+		return fmt.Errorf("the proxy directory can't be written: %w", err)
+	}
+	_ = probe.Close()
+	return os.Remove(probe.Name())
 }
 
 // addToList adds v to the list file, sorted by semver and without

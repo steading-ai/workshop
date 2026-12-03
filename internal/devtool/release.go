@@ -78,18 +78,25 @@ func Release(ctx context.Context, root string, opts ReleaseOptions) (version.Ver
 	if _, err := git(ctx, root, "rev-parse", "--quiet", "--verify", "refs/tags/"+tag); err == nil {
 		return version.Version{}, fmt.Errorf("%w: tag %s already exists, and a release never moves a tag", ErrRefused, tag)
 	}
+	// Everything that can refuse the publish is checked before the commit
+	// and tag, so a refusal leaves the repository as it was.
+	if err := checkPublishable(ctx, root, "HEAD", tag, opts.ProxyDir); err != nil {
+		return version.Version{}, fmt.Errorf("%w: %w", ErrRefused, err)
+	}
 
 	if err := writeConstants(filepath.Join(root, VersionFile), next); err != nil {
 		return version.Version{}, err
 	}
-	if _, err := git(ctx, root, "commit", "--quiet", "-m", "chore(release): "+tag, "--", VersionFile); err != nil {
+	// --allow-empty keeps the release commit when the constants already
+	// say this version, as after a hand edit.
+	if _, err := git(ctx, root, "commit", "--quiet", "--allow-empty", "-m", "chore(release): "+tag, "--", VersionFile); err != nil {
 		return version.Version{}, err
 	}
 	if _, err := git(ctx, root, "tag", "-a", tag, "-m", tag); err != nil {
-		return version.Version{}, err
+		return version.Version{}, fmt.Errorf("committed the release but did not tag it (undo with git reset --hard HEAD~1): %w", err)
 	}
 	if err := Publish(ctx, root, tag, opts.ProxyDir); err != nil {
-		return version.Version{}, fmt.Errorf("tagged %s but did not publish it: %w", tag, err)
+		return version.Version{}, fmt.Errorf("tagged %s but did not publish it (undo with git tag -d %s && git reset --hard HEAD~1, then release again): %w", tag, tag, err)
 	}
 	return next, nil
 }
