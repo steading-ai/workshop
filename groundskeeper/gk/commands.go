@@ -6,10 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -168,9 +168,9 @@ func apply(ctx context.Context, f foundation.Foundation, r repository, overwrite
 	return ExitOK
 }
 
-// printActions prints every action that changes something, or, when none
-// does, "no changes" as text and {"changes":0} as JSON, so a script can
-// tell an up-to-date repository from no output. With overwritten set, a conflict
+// printActions prints every action that changes something. When none
+// does, it prints "no changes" as text and {"changes":0} as JSON, so a
+// script can tell an up-to-date repository from no output. With overwritten set, a conflict
 // is printed as the change the overwrite made.
 func printActions(o *outputs, actions []reconcile.Action, overwritten bool) {
 	printed := false
@@ -246,7 +246,7 @@ func initFlags(flags *flag.FlagSet) func(context.Context, foundation.Foundation,
 			return o.fail(ExitInternal, err, "")
 		}
 		if missing := missingVars(f, m); len(missing) > 0 {
-			return o.fail(ExitUsage, missingError(missing), missingNextStep(f, m, components, vars, missing))
+			return o.fail(ExitUsage, missingError(f, missing), missingNextStep(f, m, components, vars, missing))
 		}
 		r := repository{dir: dir, manifest: m}
 		// Plan before writing anything, so a bad selection or var leaves
@@ -278,11 +278,13 @@ func missingVars(f foundation.Foundation, m manifest.Manifest) map[string][]stri
 	return missing
 }
 
-// missingError names every missing var with its component.
-func missingError(missing map[string][]string) error {
+// missingError names every missing var with its component, in the
+// foundation's order, as Component.Resolve does.
+func missingError(f foundation.Foundation, missing map[string][]string) error {
 	var errs []error
-	for _, component := range slices.Sorted(maps.Keys(missing)) {
-		for _, v := range missing[component] {
+	for _, c := range f.Components {
+		for _, v := range missing[c.Name] {
+			component := c.Name
 			errs = append(errs, fmt.Errorf("%w: component %q: %s is required", foundation.ErrVar, component, v))
 		}
 	}
@@ -294,8 +296,8 @@ func missingError(missing map[string][]string) error {
 // var nor require a component that does.
 func missingNextStep(f foundation.Foundation, m manifest.Manifest, named, vars []string, missing map[string][]string) string {
 	var give []string
-	for _, component := range slices.Sorted(maps.Keys(missing)) {
-		for _, v := range missing[component] {
+	for _, c := range f.Components {
+		for _, v := range missing[c.Name] {
 			give = append(give, "--var "+v+"=<value>")
 		}
 	}
@@ -324,22 +326,27 @@ func missingNextStep(f foundation.Foundation, m manifest.Manifest, named, vars [
 		}
 	}
 	args := []string{"gk", "init"}
+	kept := 0
 	for _, name := range m.Components {
 		if !excluded[name] {
 			args = append(args, "--component", name)
+			kept++
 		}
 	}
-	if len(args) == 2 {
+	if kept == 0 {
 		return next
 	}
 	for _, v := range vars {
-		if strings.ContainsAny(v, " \t\"'$`\\") {
+		if !shellSafe.MatchString(v) {
 			v = "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
 		}
 		args = append(args, "--var", v)
 	}
 	return next + ", or adopt only the components that need none: " + strings.Join(args, " ")
 }
+
+// shellSafe matches a word the shell passes through unchanged.
+var shellSafe = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
 
 // newManifest selects the named components and the ones they require, or
 // every component when none is named.

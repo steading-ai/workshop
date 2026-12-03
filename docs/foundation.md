@@ -75,7 +75,7 @@ gk init --var project=<slug> --component editor --component tools --component ta
 go get -tool github.com/steading-ai/workshop/cmd/devtool@vX.Y.Z
 ```
 
-A bare `gk init --var project=<slug>` refuses with status 2, because `interfaces` requires vars: its error names each missing var, and its `next_step` gives the vars to add or the `gk init` command that adopts only the components needing none.
+A bare `gk init --var project=<slug>` refuses with status 2, because `interfaces` requires vars: its error names each missing var, and its `next_step` gives the vars to add or the `gk init` command that adopts only the components needing none. It refuses rather than adopting fewer components, so a repository that meant to adopt `interfaces` doesn't silently go without it.
 
 A repository adopting `interfaces` also requires its plugins as tools, and names the vars it must give:
 

@@ -48,4 +48,20 @@ var _ = Describe("docs/foundation.md's Installing section", Label("unit"), func(
 		Expect(code).To(Equal(gk.ExitOK), stderr.String())
 		Expect(stdout.String()).To(Equal(`{"changes":0}` + "\n"))
 	})
+
+	It("names every component but interfaces in that gk init", func() {
+		var named, want []string
+		args := firstInit()
+		for i, arg := range args {
+			if arg == "--component" && i+1 < len(args) {
+				named = append(named, args[i+1])
+			}
+		}
+		for _, c := range foundation.Steading().Components {
+			if c.Name != "interfaces" {
+				want = append(want, c.Name)
+			}
+		}
+		Expect(named).To(ConsistOf(want))
+	})
 })
