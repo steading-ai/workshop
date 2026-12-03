@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"reflect"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -108,17 +109,34 @@ func WithBuildInfo(base Version) Version {
 	return WithBuildInfoFrom(base, debug.ReadBuildInfo)
 }
 
-// WithBuildInfoFrom stamps base with the build information read returns:
+// WithBuildInfoFrom stamps base with the build information read returns,
+// about the module this package belongs to.
+//
+// When that module is the binary's main module:
 //
 //   - a release build, whose main module version is base and whose tree
 //     was clean, gets no metadata;
 //   - any other build gets <commit time>.g<12-character revision>, with
 //     .dirty for a modified tree;
 //   - a build without VCS information gets "unknown".
+//
+// When it is a dependency, the binary's VCS information describes another
+// module, so it is never used: a dependency at exactly base, not replaced,
+// is a release build; anything else, a replacement or another version,
+// gets "unknown".
 func WithBuildInfoFrom(base Version, read func() (*debug.BuildInfo, bool)) Version {
 	base.Build = ""
 	info, ok := read()
 	if !ok || info == nil {
+		base.Build = "unknown"
+		return base
+	}
+	if !owns(info.Main.Path) {
+		for _, dep := range info.Deps {
+			if dep != nil && owns(dep.Path) && dep.Replace == nil && dep.Version == base.String() {
+				return base
+			}
+		}
 		base.Build = "unknown"
 		return base
 	}
@@ -145,6 +163,15 @@ func WithBuildInfoFrom(base Version, read func() (*debug.BuildInfo, bool)) Versi
 	}
 	base.Build = strings.Join(ids, ".")
 	return base
+}
+
+// pkgPath is this package's import path, which lies inside the module
+// whose version Version describes.
+var pkgPath = reflect.TypeFor[Version]().PkgPath()
+
+// owns reports whether the module at modulePath contains this package.
+func owns(modulePath string) bool {
+	return modulePath != "" && (pkgPath == modulePath || strings.HasPrefix(pkgPath, modulePath+"/"))
 }
 
 func isIdentChar(r rune) bool {

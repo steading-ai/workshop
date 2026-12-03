@@ -68,7 +68,7 @@ var _ = Describe("version", Label("unit"), func() {
 		base := version.Version{Minor: 3}
 		info := func(mainVersion string, settings map[string]string) func() (*debug.BuildInfo, bool) {
 			return func() (*debug.BuildInfo, bool) {
-				bi := &debug.BuildInfo{Main: debug.Module{Path: "example.com/tool", Version: mainVersion}}
+				bi := &debug.BuildInfo{Main: debug.Module{Path: "github.com/steading-ai/workshop", Version: mainVersion}}
 				for k, v := range settings {
 					bi.Settings = append(bi.Settings, debug.BuildSetting{Key: k, Value: v})
 				}
@@ -108,6 +108,49 @@ var _ = Describe("version", Label("unit"), func() {
 		It("replaces any metadata base already carried", func() {
 			v := version.WithBuildInfoFrom(version.Version{Minor: 3, Build: "old"}, info("v0.3.0", nil))
 			Expect(v.String()).To(Equal("v0.3.0"))
+		})
+
+		Context("when the module is a dependency of another main module", func() {
+			consumer := func(deps ...*debug.Module) func() (*debug.BuildInfo, bool) {
+				return func() (*debug.BuildInfo, bool) {
+					return &debug.BuildInfo{
+						Main: debug.Module{Path: "example.com/foundation", Version: "v0.3.0"},
+						Deps: deps,
+						Settings: []debug.BuildSetting{
+							{Key: "vcs.revision", Value: "ffffffffffffffffffff"},
+							{Key: "vcs.time", Value: "2026-12-02T10:00:00Z"},
+							{Key: "vcs.modified", Value: "false"},
+						},
+					}, true
+				}
+			}
+
+			It("is a release build when the dependency is exactly base", func() {
+				v := version.WithBuildInfoFrom(base, consumer(&debug.Module{Path: "github.com/steading-ai/workshop", Version: "v0.3.0"}))
+				Expect(v.String()).To(Equal("v0.3.0"))
+			})
+
+			It("is unknown, never the main module's commit, when the dependency is replaced", func() {
+				v := version.WithBuildInfoFrom(base, consumer(&debug.Module{
+					Path: "github.com/steading-ai/workshop", Version: "v0.3.0",
+					Replace: &debug.Module{Path: "../workshop", Version: "(devel)"},
+				}))
+				Expect(v.String()).To(Equal("v0.3.0+unknown"))
+			})
+
+			It("is unknown when the dependency is another version", func() {
+				v := version.WithBuildInfoFrom(base, consumer(&debug.Module{Path: "github.com/steading-ai/workshop", Version: "v0.2.0"}))
+				Expect(v.String()).To(Equal("v0.3.0+unknown"))
+			})
+
+			It("is unknown when the module isn't listed, even if the main module's version matches", func() {
+				Expect(version.WithBuildInfoFrom(base, consumer()).String()).To(Equal("v0.3.0+unknown"))
+			})
+
+			It("doesn't take a module whose path merely shares a prefix", func() {
+				v := version.WithBuildInfoFrom(base, consumer(&debug.Module{Path: "github.com/steading-ai/work", Version: "v0.3.0"}))
+				Expect(v.String()).To(Equal("v0.3.0+unknown"))
+			})
 		})
 
 		It("produces metadata that Parse accepts", func() {
