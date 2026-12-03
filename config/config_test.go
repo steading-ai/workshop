@@ -36,7 +36,7 @@ func environment(vars map[string]string) func(string) string {
 func flagSet(args ...string) *pflag.FlagSet {
 	GinkgoHelper()
 	flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
-	config.Bind(table, flags)
+	Expect(config.Bind(table, flags)).To(Succeed())
 	Expect(flags.Parse(args)).To(Succeed())
 	return flags
 }
@@ -91,7 +91,7 @@ var _ = Describe("Load", Label("unit"), func() {
 	It("reads a key's former flag, with a warning", func() {
 		t := config.Table{Prefix: "X", Keys: []config.Key{{Name: "listen", Flag: "listen", Former: []string{"addr"}}}}
 		flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
-		config.Bind(t, flags)
+		Expect(config.Bind(t, flags)).To(Succeed())
 		Expect(flags.Parse([]string{"--addr", ":3"})).To(Succeed())
 		s, sources, err := config.Load[struct {
 			Listen string `config:"listen"`
@@ -108,6 +108,34 @@ var _ = Describe("Load", Label("unit"), func() {
 		Expect(err).To(MatchError(`config: key timeout from env:THRESH_TIMEOUT: "30" has no unit, such as s or ms`))
 		_, _, err = config.Load[settings](table, flagSet("--workers", "many"), environment(nil))
 		Expect(err).To(MatchError(`config: key workers from flag: "many" isn't an integer`))
+		_, _, err = config.Load[settings](table, nil, environment(map[string]string{"THRESH_WORKERS": "99999999999999999999"}))
+		Expect(err).To(MatchError(`config: key workers from env:THRESH_WORKERS: "99999999999999999999" is out of range for int`))
+	})
+
+	It("never shows a secret's bad value in an error", func() {
+		t := config.Table{Prefix: "X", Keys: []config.Key{{Name: "tok", Secret: true}}}
+		_, _, err := config.Load[struct {
+			Tok time.Duration `config:"tok"`
+		}](t, nil, environment(map[string]string{"X_TOK": "s3cret"}))
+		Expect(err).To(MatchError(`config: key tok from env:X_TOK: "REDACTED" isn't a duration, such as 30s`))
+	})
+
+	It("takes a flag set empty as unset, and a nil env as an empty environment", func() {
+		s, sources, err := config.Load[settings](table, flagSet("--listen="), nil)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(s.Listen).To(Equal(":9090"))
+		Expect(sources.Keys[0]).To(Equal(config.Source{Key: "listen", Source: "default", Value: ":9090"}))
+	})
+
+	It("refuses an unexported field and a key declared twice, without panicking", func() {
+		_, _, err := config.Load[struct {
+			listen string `config:"listen"`
+		}](config.Table{Prefix: "X", Keys: []config.Key{{Name: "listen"}}}, nil, nil)
+		Expect(err).To(MatchError(`config: table and struct disagree: field listen tagged config:"listen" isn't exported`))
+		_, _, err = config.Load[struct {
+			Listen string `config:"listen"`
+		}](config.Table{Prefix: "X", Keys: []config.Key{{Name: "listen"}, {Name: "listen"}}}, nil, nil)
+		Expect(err).To(MatchError(ContainSubstring("key listen is declared twice")))
 	})
 
 	It("refuses a key without a field and a field without a key", func() {
@@ -121,10 +149,30 @@ var _ = Describe("Load", Label("unit"), func() {
 	})
 })
 
+var _ = Describe("Bind", Label("unit"), func() {
+	It("refuses a flag already defined, by another key or an earlier Bind, defining nothing", func() {
+		flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
+		Expect(config.Bind(table, flags)).To(Succeed())
+		Expect(config.Bind(table, flags)).To(MatchError(config.ErrFlag))
+
+		flags = pflag.NewFlagSet("test", pflag.ContinueOnError)
+		err := config.Bind(config.Table{Prefix: "X", Keys: []config.Key{{Name: "a", Flag: "addr"}, {Name: "b", Flag: "b", Former: []string{"addr"}}}}, flags)
+		Expect(err).To(MatchError("config: flag already defined: --addr"))
+		Expect(flags.HasFlags()).To(BeFalse())
+	})
+
+	It("keeps a secret's default out of the flag's help", func() {
+		flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
+		Expect(config.Bind(config.Table{Prefix: "X", Keys: []config.Key{{Name: "tok", Flag: "tok", Default: "hunter2", Secret: true}}}, flags)).To(Succeed())
+		Expect(flags.FlagUsages()).NotTo(ContainSubstring("hunter2"))
+	})
+})
+
 var _ = Describe("Reference", Label("unit"), func() {
 	It("renders the table as Markdown, the same bytes every time, without a secret's default", func() {
 		t := table
-		t.Keys = append(t.Keys, config.Key{Name: "seed", Default: "hunter2", Secret: true, Usage: "a seed"})
+		t.Keys = append(t.Keys, config.Key{Name: "seed", Default: "hunter2", Secret: true, Usage: "a seed"}, config.Key{Name: "tick", Default: "a`b", Usage: "a tick"})
+		t.Prefix = "thresh"
 		first := config.Reference(t)
 		Expect(config.Reference(t)).To(Equal(first))
 		Expect(first).To(HavePrefix("| Key | Environment | Flag | Default | Usage |\n|---|---|---|---|---|\n| `listen` | `THRESH_LISTEN` | `--listen` | `:9090` | the address to serve on |\n"))
@@ -132,5 +180,6 @@ var _ = Describe("Reference", Label("unit"), func() {
 		Expect(first).To(ContainSubstring(`how many requests run at once \| at most`))
 		Expect(first).To(ContainSubstring("| `seed` | `THRESH_SEED` |  | REDACTED | a seed |\n"))
 		Expect(first).NotTo(ContainSubstring("hunter2"))
+		Expect(first).To(ContainSubstring("| `tick` | `THRESH_TICK` |  | `` a`b `` | a tick |\n"))
 	})
 })

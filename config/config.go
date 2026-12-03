@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,7 +50,7 @@ type Table struct {
 }
 
 func (t Table) env(name string) string {
-	return t.Prefix + "_" + strings.ToUpper(name)
+	return strings.ToUpper(t.Prefix + "_" + name)
 }
 
 // envOf returns k's environment variable.
@@ -67,10 +68,31 @@ func formerFlag(k Key, former string) string {
 	return strings.ReplaceAll(former, "_", "-")
 }
 
-// Bind defines a string flag on flags for each key with one, and a hidden
-// flag for each of its former names. Load reads them; every flag is
-// parsed as the key's type there, so a bad value is reported with the key.
-func Bind(t Table, flags *pflag.FlagSet) {
+// ErrFlag reports a flag Bind can't define, because flags already has it.
+var ErrFlag = errors.New("config: flag already defined")
+
+// Bind defines a flag on flags for each key with one, and a hidden flag
+// for each of its former names; Load reads only flags Bind defined. Every
+// flag takes a value, so a boolean is set as --name=true, and Load parses
+// it as the key's type, so a bad value is reported with the key. Bind
+// defines nothing when one of the flags is already defined, by another key
+// or an earlier Bind.
+func Bind(t Table, flags *pflag.FlagSet) error {
+	var names []string
+	for _, k := range t.Keys {
+		if k.Flag == "" {
+			continue
+		}
+		names = append(names, k.Flag)
+		for _, f := range k.Former {
+			names = append(names, formerFlag(k, f))
+		}
+	}
+	for i, name := range names {
+		if flags.Lookup(name) != nil || slices.Contains(names[:i], name) {
+			return fmt.Errorf("%w: --%s", ErrFlag, name)
+		}
+	}
 	for _, k := range t.Keys {
 		if k.Flag == "" {
 			continue
@@ -86,6 +108,7 @@ func Bind(t Table, flags *pflag.FlagSet) {
 			_ = flags.MarkHidden(name)
 		}
 	}
+	return nil
 }
 
 // Source is where one key's value came from: "flag", "env:<NAME>" or
@@ -118,16 +141,20 @@ func (s Sources) String() string {
 // ErrTable reports a table and struct that don't match.
 var ErrTable = errors.New("config: table and struct disagree")
 
-// Load fills a T from t: for each key, the flag if it was set on flags,
-// else the environment variable if env gives a non-empty value, else the
-// key's former names in the same order, else the default. flags may be
-// nil. T's fields are matched to keys by their `config` tags, and may be
-// a string, bool, int, int64, float64, time.Duration or []string, written
-// comma-separated. A bool is true or false, and a duration needs a unit;
-// an error names the key and the source of the bad value.
+// Load fills a T from t: for each key, the flag if it was set non-empty on
+// flags, else the environment variable if env gives a non-empty value,
+// else the key's former names in the same order, else the default. flags
+// and env may be nil. T's fields are matched to keys by their `config`
+// tags, are exported, and may be a string, bool, int, int64, float64,
+// time.Duration or []string, written comma-separated. A bool is true or
+// false, and a duration needs a unit; an error names the key, the source
+// and the bad value, or Redacted for a secret's.
 func Load[T any](t Table, flags *pflag.FlagSet, env func(string) string) (T, Sources, error) {
 	var out T
 	var sources Sources
+	if env == nil {
+		env = func(string) string { return "" }
+	}
 	v := reflect.ValueOf(&out).Elem()
 	if v.Kind() != reflect.Struct {
 		return out, sources, fmt.Errorf("%w: %T isn't a struct", ErrTable, out)
@@ -137,7 +164,13 @@ func Load[T any](t Table, flags *pflag.FlagSet, env func(string) string) (T, Sou
 		return out, sources, err
 	}
 	var errs []error
+	declared := map[string]bool{}
 	for _, k := range t.Keys {
+		if declared[k.Name] {
+			errs = append(errs, fmt.Errorf("%w: key %s is declared twice", ErrTable, k.Name))
+			continue
+		}
+		declared[k.Name] = true
 		field, ok := fields[k.Name]
 		if !ok {
 			errs = append(errs, fmt.Errorf("%w: key %s has no field tagged config:%q", ErrTable, k.Name, k.Name))
@@ -148,16 +181,16 @@ func Load[T any](t Table, flags *pflag.FlagSet, env func(string) string) (T, Sou
 		if warning != "" {
 			sources.Warnings = append(sources.Warnings, warning)
 		}
-		if err := set(field, raw); err != nil {
-			errs = append(errs, fmt.Errorf("config: key %s from %s: %w", k.Name, from, err))
-		}
 		shown := raw
 		if k.Secret {
 			shown = Redacted
 		}
+		if err := set(field, raw); err != nil {
+			errs = append(errs, fmt.Errorf("config: key %s from %s: %q %w", k.Name, from, shown, err))
+		}
 		sources.Keys = append(sources.Keys, Source{Key: k.Name, Source: from, Value: shown})
 	}
-	for name := range fields {
+	for _, name := range sortedKeys(fields) {
 		errs = append(errs, fmt.Errorf("%w: field tagged config:%q has no key", ErrTable, name))
 	}
 	return out, sources, errors.Join(errs...)
@@ -171,7 +204,7 @@ func (t Table) lookup(k Key, flags *pflag.FlagSet, env func(string) string) (raw
 			return "", false
 		}
 		f := flags.Lookup(name)
-		if f == nil || !f.Changed {
+		if f == nil || !f.Changed || f.Value.String() == "" {
 			return "", false
 		}
 		return f.Value.String(), true
@@ -207,6 +240,9 @@ func fieldsByTag(v reflect.Value) (map[string]reflect.Value, error) {
 		if _, dup := fields[tag]; dup {
 			return nil, fmt.Errorf("%w: two fields tagged config:%q", ErrTable, tag)
 		}
+		if !v.Field(i).CanSet() {
+			return nil, fmt.Errorf("%w: field %s tagged config:%q isn't exported", ErrTable, v.Type().Field(i).Name, tag)
+		}
 		fields[tag] = v.Field(i)
 	}
 	return fields, nil
@@ -214,19 +250,29 @@ func fieldsByTag(v reflect.Value) (map[string]reflect.Value, error) {
 
 var durationType = reflect.TypeFor[time.Duration]()
 
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
 // set parses raw into field by the field's type. An empty raw leaves the
-// zero value.
+// zero value. Its errors never hold raw, which may be a secret; they
+// complete a sentence whose subject is the value.
 func set(field reflect.Value, raw string) error {
 	if raw == "" {
 		return nil
 	}
 	if field.Type() == durationType {
 		if _, err := strconv.ParseFloat(raw, 64); err == nil && raw != "0" {
-			return fmt.Errorf("%q has no unit, such as s or ms", raw)
+			return errors.New("has no unit, such as s or ms")
 		}
 		d, err := time.ParseDuration(raw)
 		if err != nil {
-			return fmt.Errorf("%q isn't a duration, such as 30s", raw)
+			return errors.New("isn't a duration, such as 30s")
 		}
 		field.SetInt(int64(d))
 		return nil
@@ -241,23 +287,26 @@ func set(field reflect.Value, raw string) error {
 		case "false":
 			field.SetBool(false)
 		default:
-			return fmt.Errorf("%q isn't true or false", raw)
+			return errors.New("isn't true or false")
 		}
 	case reflect.Int, reflect.Int64:
 		n, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || field.OverflowInt(n) {
-			return fmt.Errorf("%q isn't an integer", raw)
+		switch {
+		case errors.Is(err, strconv.ErrRange) || err == nil && field.OverflowInt(n):
+			return fmt.Errorf("is out of range for %s", field.Type())
+		case err != nil:
+			return errors.New("isn't an integer")
 		}
 		field.SetInt(n)
 	case reflect.Float64:
 		f, err := strconv.ParseFloat(raw, 64)
 		if err != nil {
-			return fmt.Errorf("%q isn't a number", raw)
+			return errors.New("isn't a number")
 		}
 		field.SetFloat(f)
 	case reflect.Slice:
 		if field.Type().Elem().Kind() != reflect.String {
-			return fmt.Errorf("a field of type %s can't be configured", field.Type())
+			return fmt.Errorf("is for a field of type %s, which can't be configured", field.Type())
 		}
 		var parts []string
 		for p := range strings.SplitSeq(raw, ",") {
@@ -267,7 +316,7 @@ func set(field reflect.Value, raw string) error {
 		}
 		field.Set(reflect.ValueOf(parts))
 	default:
-		return fmt.Errorf("a field of type %s can't be configured", field.Type())
+		return fmt.Errorf("is for a field of type %s, which can't be configured", field.Type())
 	}
 	return nil
 }
@@ -279,8 +328,11 @@ func Reference(t Table) string {
 	var b strings.Builder
 	b.WriteString("| Key | Environment | Flag | Default | Usage |\n|---|---|---|---|---|\n")
 	code := func(s string) string {
-		if s == "" {
+		switch {
+		case s == "":
 			return ""
+		case strings.Contains(s, "`"):
+			return "`` " + s + " ``"
 		}
 		return "`" + s + "`"
 	}
