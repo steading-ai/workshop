@@ -1,0 +1,35 @@
+{
+  "_source": "https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-lambda-proxy-integrations.html#api-gateway-simple-proxy-for-lambda-input-format",
+  "resource": "/{proxy+}",
+  "path": "/connect/thresh.v1.BuildService/WatchBuild",
+  "httpMethod": "POST",
+  "headers": {
+    "Content-Type": "application/connect+json",
+    "Host": "api.example.com",
+    "X-Trace": "b"
+  },
+  "multiValueHeaders": {
+    "Content-Type": ["application/connect+json"],
+    "Host": ["api.example.com"],
+    "X-Trace": ["a", "b"]
+  },
+  "queryStringParameters": {"tag": "y"},
+  "multiValueQueryStringParameters": {"tag": ["x", "y"]},
+  "pathParameters": {"proxy": "connect/thresh.v1.BuildService/WatchBuild"},
+  "stageVariables": null,
+  "requestContext": {
+    "accountId": "123456789012",
+    "resourceId": "abc123",
+    "stage": "prod",
+    "requestId": "c6af9ac6-7b61-11e6-9a41-93e8deadbeef",
+    "extendedRequestId": "c6af9ac67b6111e6",
+    "identity": {"sourceIp": "203.0.113.4", "userAgent": "connect-go"},
+    "resourcePath": "/{proxy+}",
+    "httpMethod": "POST",
+    "path": "/prod/connect/thresh.v1.BuildService/WatchBuild",
+    "protocol": "HTTP/1.1",
+    "apiId": "api-id"
+  },
+  "body": "{\"build_id\":\"01HV\"}",
+  "isBase64Encoded": false
+}

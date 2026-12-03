@@ -1,0 +1,34 @@
+{
+  "_source": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html#http-api-develop-integrations-lambda.proxy-format (payload format version 2.0)",
+  "version": "2.0",
+  "routeKey": "$default",
+  "rawPath": "/v3/builds/01HV/jobs",
+  "rawQueryString": "state=running&state=scheduled&q=a%20b",
+  "cookies": ["session=abc", "theme=dark"],
+  "headers": {
+    "accept": "application/json",
+    "host": "edge.example.com",
+    "x-forwarded-for": "198.51.100.7, 203.0.113.9",
+    "user-agent": "buildkite-agent/4.15.0"
+  },
+  "queryStringParameters": {"state": "running,scheduled", "q": "a b"},
+  "requestContext": {
+    "accountId": "123456789012",
+    "apiId": "api-id",
+    "domainName": "edge.example.com",
+    "domainPrefix": "edge",
+    "http": {
+      "method": "GET",
+      "path": "/v3/builds/01HV/jobs",
+      "protocol": "HTTP/1.1",
+      "sourceIp": "198.51.100.7",
+      "userAgent": "buildkite-agent/4.15.0"
+    },
+    "requestId": "JKJaXmPLvHcESHA=",
+    "routeKey": "$default",
+    "stage": "$default",
+    "time": "03/Dec/2026:19:03:58 +0000",
+    "timeEpoch": 1796324638000
+  },
+  "isBase64Encoded": false
+}

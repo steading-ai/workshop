@@ -1,0 +1,31 @@
+{
+  "_source": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html#http-api-develop-integrations-lambda.proxy-format (payload format version 2.0); the body is log-chunk.gz, base64-encoded as API Gateway sends a binary body",
+  "version": "2.0",
+  "routeKey": "$default",
+  "rawPath": "/v3/jobs/01HVJOB/log_chunks",
+  "rawQueryString": "sequence=1&offset=0&size=40",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/plain",
+    "content-length": "46",
+    "host": "edge.example.com"
+  },
+  "requestContext": {
+    "accountId": "123456789012",
+    "apiId": "api-id",
+    "domainName": "edge.example.com",
+    "http": {
+      "method": "POST",
+      "path": "/v3/jobs/01HVJOB/log_chunks",
+      "protocol": "HTTP/1.1",
+      "sourceIp": "2001:db8::7",
+      "userAgent": "buildkite-agent/4.15.0"
+    },
+    "requestId": "JKJaXmPLvHcESHB=",
+    "routeKey": "$default",
+    "stage": "$default",
+    "timeEpoch": 1796324639000
+  },
+  "body": "H4sIAAAAAAACA8vJzEtVyAfhNIVEhaz8JIWc/HSuHJBoSXk+FwALCckWHwAAAA==",
+  "isBase64Encoded": true
+}
