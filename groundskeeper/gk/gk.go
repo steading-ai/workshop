@@ -101,19 +101,21 @@ func Run(ctx context.Context, f foundation.Foundation, args []string, _ io.Reade
 // sniffFormat finds the -o flag's value in args before they are parsed,
 // so that even a parse error is reported in the format asked for.
 func sniffFormat(args []string) (string, bool) {
+	// The flag package keeps the last value given, so the last -o wins.
+	format, found := "", false
 	for i, a := range args {
 		name, value, hasValue := strings.Cut(strings.TrimLeft(a, "-"), "=")
 		if !strings.HasPrefix(a, "-") || name != "o" {
 			continue
 		}
-		if hasValue {
-			return value, true
-		}
-		if i+1 < len(args) {
-			return args[i+1], true
+		switch {
+		case hasValue:
+			format, found = value, true
+		case i+1 < len(args):
+			format, found = args[i+1], true
 		}
 	}
-	return "", false
+	return format, found
 }
 
 const usage = `usage: gk <command> [-C dir] [-o json|text] [flags]

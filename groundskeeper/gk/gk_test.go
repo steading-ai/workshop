@@ -178,6 +178,35 @@ var _ = Describe("gk", Label("unit"), func() {
 			Expect(os.IsNotExist(err)).To(BeTrue())
 		})
 
+		It("refuses a symlink that leads outside the repository with status 1", func() {
+			outside := filepath.Join(GinkgoT().TempDir(), "theirs")
+			Expect(os.WriteFile(outside, []byte("theirs\n"), 0o644)).To(Succeed())
+			Expect(os.Symlink(outside, filepath.Join(dir, ".editorconfig"))).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(dir, manifest.FileName), manifest.Manifest{Foundation: "acme", Components: []string{"editor"}}.Marshal(), 0o644)).To(Succeed())
+			r := run("apply", "--overwrite")
+			Expect(r.code).To(Equal(gk.ExitFindings), r.stderr)
+			Expect(r.stderr).To(ContainSubstring("remove the symlink"))
+			Expect(os.ReadFile(outside)).To(Equal([]byte("theirs\n")))
+		})
+
+		It("writes nothing when init can't even plan, and says nothing was written", func() {
+			Expect(os.Mkdir(filepath.Join(dir, ".editorconfig"), 0o755)).To(Succeed())
+			r := run("init", "--component", "editor")
+			Expect(r.code).To(Equal(gk.ExitInternal), r.stderr)
+			Expect(r.stderr).NotTo(ContainSubstring("was written"))
+			_, err := os.Stat(filepath.Join(dir, manifest.FileName))
+			Expect(os.IsNotExist(err)).To(BeTrue())
+		})
+
+		It("says the manifest was written when init's apply fails on I/O", func() {
+			// A directory where the lock goes fails the last write.
+			Expect(os.Mkdir(filepath.Join(dir, manifest.LockFileName), 0o755)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(dir, manifest.LockFileName, "x"), nil, 0o644)).To(Succeed())
+			r := run("init", "--component", "editor")
+			Expect(r.code).To(Equal(gk.ExitInternal), r.stderr)
+			Expect(r.stderr).To(ContainSubstring("groundskeeper.toml was written"))
+		})
+
 		It("reports a failed write as an internal error", func() {
 			Expect(os.WriteFile(filepath.Join(dir, manifest.FileName), manifest.Manifest{Foundation: "acme", Components: []string{"editor"}}.Marshal(), 0o644)).To(Succeed())
 			Expect(os.Chmod(dir, 0o555)).To(Succeed())
@@ -262,6 +291,12 @@ var _ = Describe("gk", Label("unit"), func() {
 		Entry("a stray argument", []string{"plan", "extra"}),
 		Entry("a directory that doesn't exist", []string{"plan", "-C", "/nonexistent/gk"}),
 	)
+
+	It("reports usage errors in the format of the last -o, as flag parsing does", func() {
+		var stdout, stderr bytes.Buffer
+		Expect(gk.Run(context.Background(), acme, []string{"plan", "-o", "json", "-o", "text", "--frob"}, nil, &stdout, &stderr)).To(Equal(gk.ExitUsage))
+		Expect(stderr.String()).To(HavePrefix("gk: "))
+	})
 
 	It("reports usage errors as text when asked", func() {
 		var stdout, stderr bytes.Buffer

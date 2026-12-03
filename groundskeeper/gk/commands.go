@@ -86,23 +86,27 @@ func (r repository) plan(ctx context.Context, f foundation.Foundation) (reconcil
 	return reconcile.Plan(ctx, f, r.manifest, r.lock, os.DirFS(r.dir))
 }
 
-// failure reports err with the status its cause deserves: a failed read
-// or write, or a cancellation, is internal; a refusal that comes from the
-// repository's state is a finding; anything else, an invalid manifest or
-// selection, gets userCode.
-func failure(o *outputs, err error, userCode int, nextStep string) int {
+// failure reports err with the status its cause deserves: a refusal that
+// comes from the repository's state is a finding; a cancellation, or a
+// failed read or write, is internal; anything else, an invalid manifest or
+// selection, gets userCode with nextStep. Refusals are tested first because
+// they may wrap the file error that revealed them. note is added to the
+// next step in every case.
+func failure(o *outputs, err error, userCode int, nextStep, note string) int {
 	var pathErr *fs.PathError
 	switch {
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded), errors.As(err, &pathErr):
-		return o.fail(ExitInternal, err, "")
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return o.fail(ExitInternal, err, note)
 	case errors.Is(err, reconcile.ErrConflicts):
-		return o.fail(ExitFindings, err, "fix the section markers by hand")
+		return o.fail(ExitFindings, err, "fix the section markers by hand"+note)
 	case errors.Is(err, reconcile.ErrStale):
-		return o.fail(ExitFindings, err, "run gk apply again")
+		return o.fail(ExitFindings, err, "run gk apply again"+note)
 	case errors.Is(err, reconcile.ErrOutside):
-		return o.fail(ExitFindings, err, "remove the symlink that leads outside the repository")
+		return o.fail(ExitFindings, err, "remove the symlink that leads outside the repository"+note)
+	case errors.As(err, &pathErr):
+		return o.fail(ExitInternal, err, note)
 	}
-	return o.fail(userCode, err, nextStep)
+	return o.fail(userCode, err, nextStep+note)
 }
 
 func runPlan(ctx context.Context, f foundation.Foundation, dir string, o *outputs) int {
@@ -112,7 +116,7 @@ func runPlan(ctx context.Context, f foundation.Foundation, dir string, o *output
 	}
 	p, err := r.plan(ctx, f)
 	if err != nil {
-		return failure(o, err, ExitFindings, "fix "+manifest.FileName)
+		return failure(o, err, ExitFindings, "fix "+manifest.FileName, "")
 	}
 	printActions(o, p.Actions, false)
 	if len(p.Conflicts()) > 0 {
@@ -137,7 +141,7 @@ func applyFlags(flags *flag.FlagSet) func(context.Context, foundation.Foundation
 func apply(ctx context.Context, f foundation.Foundation, r repository, overwrite bool, note string, o *outputs) int {
 	p, err := r.plan(ctx, f)
 	if err != nil {
-		return failure(o, err, ExitFindings, "fix "+manifest.FileName+note)
+		return failure(o, err, ExitFindings, "fix "+manifest.FileName, note)
 	}
 	var blocking []reconcile.Action
 	for _, a := range p.Conflicts() {
@@ -156,7 +160,7 @@ func apply(ctx context.Context, f foundation.Foundation, r repository, overwrite
 		return o.fail(ExitFindings, fmt.Errorf("%d conflicts; nothing written", len(blocking)), next+note)
 	}
 	if err := reconcile.Apply(ctx, p, r.dir, reconcile.ApplyOptions{Overwrite: overwrite}); err != nil {
-		return failure(o, err, ExitInternal, note)
+		return failure(o, err, ExitInternal, "", note)
 	}
 	printActions(o, p.Actions, overwrite)
 	return ExitOK
@@ -197,7 +201,7 @@ func runCheck(ctx context.Context, f foundation.Foundation, dir string, o *outpu
 	}
 	diags, err := reconcile.Check(ctx, f, r.manifest, r.lock, os.DirFS(dir))
 	if err != nil {
-		return failure(o, err, ExitFindings, "fix "+manifest.FileName)
+		return failure(o, err, ExitFindings, "fix "+manifest.FileName, "")
 	}
 	for _, d := range diags {
 		where := d.Path
@@ -236,7 +240,7 @@ func initFlags(flags *flag.FlagSet) func(context.Context, foundation.Foundation,
 		// Plan before writing anything, so a bad selection or var leaves
 		// the repository untouched.
 		if _, err := r.plan(ctx, f); err != nil {
-			return failure(o, err, ExitUsage, "")
+			return failure(o, err, ExitUsage, "", "")
 		}
 		if err := os.WriteFile(path, m.Marshal(), 0o644); err != nil {
 			return o.fail(ExitInternal, err, "")
