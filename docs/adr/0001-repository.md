@@ -30,8 +30,8 @@ The repository has no remote and never gets one. Consumers resolve it through lo
 | `github.com/aws/aws-sdk-go-v2` | `idempotency/dynamostore` only |
 | `github.com/aws/smithy-go` | `idempotency/dynamostore` only, for typed AWS errors |
 | `github.com/aws/aws-lambda-go` | `lambdahttp` only |
-| `github.com/onsi/ginkgo/v2` | specs |
-| `github.com/onsi/gomega` | specs |
+| `github.com/onsi/ginkgo/v2` | specs; `foundation/specs`, the conformance specs a consumer runs |
+| `github.com/onsi/gomega` | specs; `foundation/specs` |
 | `github.com/santhosh-tekuri/jsonschema/v6` | specs only, to validate generated JSON Schemas against the 2020-12 metaschema |
 | `golang.org/x/mod` | `devtool` release publishing |
 | `github.com/pelletier/go-toml/v2` | Groundskeeper manifest; `devtool.toml` |
