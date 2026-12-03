@@ -3,6 +3,7 @@ module github.com/steading-ai/workshop
 go 1.27.4
 
 require (
+	connectrpc.com/connect/v2 v2.0.2
 	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/pelletier/go-toml/v2 v2.4.3
