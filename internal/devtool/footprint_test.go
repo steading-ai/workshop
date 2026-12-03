@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -172,6 +173,40 @@ var _ = Describe("footprint", Label("unit"), func() {
 		Expect(out).To(MatchRegexp(`(?m)^\s*` + first["name"].(string) + `\s+\d+\s+\d+\s+\+6\s*$`))
 		Expect(out).To(MatchRegexp(`(?m)^\s*` + gone + `\s+\d+\s+gone\s+-\d+\s*$`))
 		Expect(out).To(MatchRegexp(`(?m)^\s*total\s+\d+\s+\d+\s+-\d+\s*$`))
+	})
+
+	It("refuses a --diff file that isn't a footprint", func() {
+		Expect(os.WriteFile(filepath.Join(root, "empty.json"), []byte("{}"), 0o644)).To(Succeed())
+		_, err := footprint(root, devtool.Budget{}, devtool.FootprintOptions{DescribeCmd: describeCmd(root, exampleDescribe()), Diff: "empty.json"})
+		Expect(err).To(MatchError("--diff empty.json isn't a footprint file: it has no tools"))
+	})
+
+	It("reports an override naming no tool, so a renamed tool's override doesn't linger", func() {
+		fp, err := devtool.Measure(exampleDescribe())
+		Expect(err).NotTo(HaveOccurred())
+		Expect(fp.OverBudget(devtool.Budget{Overrides: []string{"renamed_thing=100"}})).To(ConsistOf(
+			"the override renamed_thing=100 names no tool of the interface; remove it or rename it with its tool"))
+	})
+
+	It("runs as a generator, so check-generated catches a stale footprint file", func() {
+		bin := filepath.Join(GinkgoT().TempDir(), "devtool")
+		out, err := exec.Command("go", "build", "-o", bin, "github.com/steading-ai/workshop/cmd/devtool").CombinedOutput()
+		Expect(err).NotTo(HaveOccurred(), string(out))
+		Expect(exec.Command("git", "init", "-q", root).Run()).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(root, "describe.json"), exampleDescribe(), 0o644)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(root, devtool.ConfigFile), []byte(
+			"[[generator]]\nname = \"interface-footprint\"\nrun = [\""+bin+"\", \"footprint\", \"--describe-cmd\", \"cat describe.json\"]\n"), 0o644)).To(Succeed())
+		c, err := devtool.LoadConfig(root)
+		Expect(err).NotTo(HaveOccurred())
+
+		var log bytes.Buffer
+		Expect(devtool.Generate(context.Background(), root, c, &log)).To(Succeed(), log.String())
+		Expect(devtool.CheckGenerated(context.Background(), root, c, &log)).To(Succeed(), log.String())
+
+		Expect(os.WriteFile(filepath.Join(root, "describe.json"), []byte(`{"tools":[],"instructions":""}`), 0o644)).To(Succeed())
+		err = devtool.CheckGenerated(context.Background(), root, c, &log)
+		Expect(err).To(MatchError(devtool.ErrStale), log.String())
+		Expect(err).To(MatchError(ContainSubstring(devtool.FootprintFile)))
 	})
 
 	It("refuses a describe output that isn't one", func() {

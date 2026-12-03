@@ -15,11 +15,14 @@ import (
 )
 
 // Generate runs every generator in order from root, sending their output
-// to out.
+// to out. Each sees root in RootEnv, so a devtool command it runs works on
+// root even where root isn't a git working tree, as in check-generated's
+// copy.
 func Generate(ctx context.Context, root string, c Config, out io.Writer) error {
 	for _, g := range c.Generators {
 		cmd := exec.CommandContext(ctx, g.Run[0], g.Run[1:]...)
 		cmd.Dir = root
+		cmd.Env = append(os.Environ(), RootEnv+"="+root)
 		cmd.Stdout, cmd.Stderr = out, out
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("generator %s: %w", g.Name, err)

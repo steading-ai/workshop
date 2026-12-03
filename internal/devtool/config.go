@@ -55,9 +55,12 @@ func (b Budget) ToolLimit(name string) (int, string) {
 }
 
 func (b Budget) check() error {
-	for key, n := range map[string]int{"total": b.Total, "per_tool": b.PerTool, "instructions": b.Instructions} {
-		if n < 0 {
-			return fmt.Errorf("%s: footprint.%s is %d; a budget is a byte count, or 0 for none", ConfigFile, key, n)
+	for _, k := range []struct {
+		key string
+		n   int
+	}{{"total", b.Total}, {"per_tool", b.PerTool}, {"instructions", b.Instructions}} {
+		if k.n < 0 {
+			return fmt.Errorf("%s: footprint.%s is %d; a budget is a byte count, or 0 for none", ConfigFile, k.key, k.n)
 		}
 	}
 	seen := map[string]bool{}

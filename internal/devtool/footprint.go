@@ -242,7 +242,8 @@ func (fp Footprint) Encode() []byte {
 }
 
 // OverBudget returns one line for every budget fp exceeds, naming the
-// budget, the tool where there is one, the value and the limit.
+// budget, the tool where there is one, the value and the limit, and one
+// for every override naming a tool fp lacks.
 func (fp Footprint) OverBudget(b Budget) []string {
 	var over []string
 	if b.Total > 0 && fp.Inventory.ModelVisibleBytes > b.Total {
@@ -251,10 +252,17 @@ func (fp Footprint) OverBudget(b Budget) []string {
 	if b.Instructions > 0 && fp.Inventory.InstructionBytes > b.Instructions {
 		over = append(over, fmt.Sprintf("the instructions are %d bytes, over the instructions budget of %d", fp.Inventory.InstructionBytes, b.Instructions))
 	}
+	tools := map[string]bool{}
 	for _, t := range fp.Tools {
+		tools[t.Name] = true
 		limit, which := b.ToolLimit(t.Name)
 		if limit > 0 && t.ModelVisibleBytes > limit {
 			over = append(over, fmt.Sprintf("tool %s is %d bytes, over the %s budget of %d", t.Name, t.ModelVisibleBytes, which, limit))
+		}
+	}
+	for _, o := range b.Overrides {
+		if name, _, _ := strings.Cut(o, "="); !tools[name] {
+			over = append(over, fmt.Sprintf("the override %s names no tool of the interface; remove it or rename it with its tool", o))
 		}
 	}
 	return over
@@ -333,7 +341,17 @@ func RunFootprint(ctx context.Context, root string, b Budget, opts FootprintOpti
 		if err != nil {
 			return fmt.Errorf("--diff: %w", err)
 		}
+		var shape map[string]json.RawMessage
 		var f Footprint
+		if err := json.Unmarshal(data, &shape); err != nil {
+			return fmt.Errorf("--diff %s isn't a footprint file: %w", opts.Diff, err)
+		}
+		if _, ok := shape["tools"]; !ok {
+			return fmt.Errorf("--diff %s isn't a footprint file: it has no tools", opts.Diff)
+		}
+		if _, ok := shape["inventory"]; !ok {
+			return fmt.Errorf("--diff %s isn't a footprint file: it has no inventory", opts.Diff)
+		}
 		if err := json.Unmarshal(data, &f); err != nil {
 			return fmt.Errorf("--diff %s isn't a footprint file: %w", opts.Diff, err)
 		}

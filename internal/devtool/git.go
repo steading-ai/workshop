@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -30,6 +31,19 @@ func gitInput(ctx context.Context, dir, input string, args ...string) (string, e
 		return stdout.String(), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, said)
 	}
 	return stdout.String(), nil
+}
+
+// RootEnv names the environment variable through which generate tells the
+// commands it runs where the repository root is.
+const RootEnv = "DEVTOOL_ROOT"
+
+// Root is the repository root devtool works on from dir: RootEnv when it
+// is set, and otherwise the top of the git working tree containing dir.
+func Root(ctx context.Context, dir string) (string, error) {
+	if root := os.Getenv(RootEnv); root != "" {
+		return root, nil
+	}
+	return RepoRoot(ctx, dir)
 }
 
 // RepoRoot is the top of the git working tree containing dir.

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 
 	"github.com/spf13/cobra"
@@ -47,7 +48,7 @@ func repo(cmd *cobra.Command, load bool) (string, devtool.Config, error) {
 	if err != nil {
 		return "", devtool.Config{}, err
 	}
-	root, err := devtool.RepoRoot(cmd.Context(), wd)
+	root, err := devtool.Root(cmd.Context(), wd)
 	if err != nil || !load {
 		return root, devtool.Config{}, err
 	}
@@ -68,6 +69,9 @@ func footprintCmd() *cobra.Command {
 				return err
 			}
 			if config != "" {
+				if !filepath.IsAbs(config) {
+					config = filepath.Join(root, config)
+				}
 				if c, err = devtool.LoadConfigFile(config); err != nil {
 					return err
 				}
@@ -76,7 +80,7 @@ func footprintCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&opts.DescribeCmd, "describe-cmd", "", "the shell command, run from the repository root, that prints the MCP interface, such as \"go run ./cmd/x mcp --describe\"")
-	cmd.Flags().StringVar(&config, "config", "", "the devtool configuration holding the budgets (default: devtool.toml at the repository root)")
+	cmd.Flags().StringVar(&config, "config", "", "the devtool configuration holding the budgets, relative to the repository root (default devtool.toml)")
 	cmd.Flags().StringVar(&opts.Out, "out", devtool.FootprintFile, "the footprint file to write, relative to the repository root")
 	cmd.Flags().StringVar(&opts.Diff, "diff", "", "an earlier footprint file to print per-tool deltas against")
 	return cmd

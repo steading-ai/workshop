@@ -46,9 +46,9 @@ overrides = ["create_pipeline=6000"]   # tool=bytes, replacing per_tool for that
 instructions = 2000                    # the server's instructions
 ```
 
-A footprint over a budget still writes the file, then exits 1, naming the budget, the tool, its bytes and the limit. `--diff <path>` prints each tool's change against an earlier footprint file, and `--config <path>` reads the budgets from another file.
+A footprint over a budget still writes the file, then exits 1, naming the budget, the tool, its bytes and the limit. `--diff <path>` prints each tool's change against an earlier footprint file, and `--config <path>` reads the budgets from another file. An override that names no tool of the interface fails too, so a renamed tool's override doesn't linger. Every path is relative to the repository root.
 
-Run it as a generator, so `check-generated` fails when the committed `interface-footprint.json` is stale and `generate` fails when the interface outgrows its budget:
+Run it as a generator, so `check-generated` fails when the committed `interface-footprint.json` is stale and `generate` fails when the interface outgrows its budget. `generate` tells the commands it runs the repository root in `DEVTOOL_ROOT`, which devtool prefers to asking git, so the nested `go tool devtool` works in the copy `check-generated` runs the generators in:
 
 ```toml
 [[generator]]
