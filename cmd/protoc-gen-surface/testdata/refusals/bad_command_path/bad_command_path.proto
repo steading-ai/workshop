@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package refusals.bad_command_path;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/bad_command_path";
+
+// PathService declares a malformed command path.
+service PathService {
+  // GetThing has a path with upper case and two spaces.
+  rpc GetThing(Empty) returns (Empty) {
+    option (steading.surface.v1.method) = {cli: ["Thing  get"]};
+  }
+}
+
+// Empty is an empty message.
+message Empty {}

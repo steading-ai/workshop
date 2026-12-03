@@ -7,8 +7,10 @@ require (
 	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/pelletier/go-toml/v2 v2.4.3
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/mod v0.43.0
+	google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972
 	google.golang.org/protobuf v1.36.12
 )
 
@@ -31,5 +33,6 @@ require (
 tool (
 	github.com/onsi/ginkgo/v2/ginkgo
 	github.com/steading-ai/workshop/cmd/devtool
+	github.com/steading-ai/workshop/cmd/protoc-gen-surface
 	google.golang.org/protobuf/cmd/protoc-gen-go
 )

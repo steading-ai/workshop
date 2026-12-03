@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "example.v1.CompactStoreRequest",
+  "type": "object",
+  "description": "CompactStoreRequest asks for a compaction.",
+  "properties": {
+    "dry_run": {
+      "description": "dry_run reports what would be reclaimed without rewriting.",
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false
+}

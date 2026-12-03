@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "example.v1.WatchThingRequest",
+  "type": "object",
+  "description": "WatchThingRequest names the thing to follow and where to resume.",
+  "properties": {
+    "thing_id": {
+      "description": "thing_id identifies the thing.",
+      "type": "string"
+    },
+    "after": {
+      "description": "after resumes just after this cursor; empty starts from the first change.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "thing_id"
+  ],
+  "additionalProperties": false
+}

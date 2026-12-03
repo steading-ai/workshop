@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package refusals.positional_gap;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/positional_gap";
+
+// GapService has a request whose positionals skip 1.
+service GapService {
+  // GetGap has positionals 0 and 2.
+  rpc GetGap(GetGapRequest) returns (GetGapResponse);
+}
+
+// GetGapRequest skips positional 1.
+message GetGapRequest {
+  // a is first.
+  string a = 1 [(steading.surface.v1.field).positional = 0];
+  // c is third, with nothing second.
+  string c = 2 [(steading.surface.v1.field).positional = 2];
+}
+
+// GetGapResponse is empty.
+message GetGapResponse {}

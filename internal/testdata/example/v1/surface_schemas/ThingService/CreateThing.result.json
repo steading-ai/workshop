@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "example.v1.CreateThingResponse (tool result)",
+  "type": "object",
+  "description": "CreateThingResponse holds the thing made.",
+  "properties": {
+    "thing": {
+      "description": "thing is the thing as stored.",
+      "$ref": "#/$defs/example.v1.Thing"
+    },
+    "request_id": {
+      "type": "string",
+      "description": "The request_id the call was made with; pass it back to retry without repeating the mutation."
+    }
+  },
+  "$defs": {
+    "example.v1.Thing": {
+      "type": "object",
+      "description": "Thing is something kept.",
+      "properties": {
+        "thing_id": {
+          "description": "thing_id identifies the thing.",
+          "type": "string"
+        },
+        "title": {
+          "description": "title names the thing for people.",
+          "type": "string"
+        },
+        "priority": {
+          "description": "priority says how soon the thing matters.",
+          "type": "string",
+          "enum": [
+            "unspecified",
+            "p0",
+            "p1",
+            "p2",
+            "p3",
+            "p4"
+          ]
+        },
+        "labels": {
+          "description": "labels tag the thing.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "size": {
+          "description": "size is the thing's size in bytes.",
+          "type": "integer"
+        },
+        "create_time": {
+          "description": "create_time is when the thing was made.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "attributes": {
+          "description": "attributes are free-form key-value pairs.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

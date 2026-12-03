@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "example.v1.DeleteThingRequest",
+  "type": "object",
+  "description": "DeleteThingRequest names the thing to delete.",
+  "properties": {
+    "thing_id": {
+      "description": "thing_id identifies the thing.",
+      "type": "string"
+    },
+    "request_id": {
+      "description": "request_id makes the call idempotent; the runtimes mint one when omitted.",
+      "type": "string"
+    },
+    "update_mask": {
+      "description": "update_mask is unused by deletion; it shows how a mask is described.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "thing_id"
+  ],
+  "additionalProperties": false
+}

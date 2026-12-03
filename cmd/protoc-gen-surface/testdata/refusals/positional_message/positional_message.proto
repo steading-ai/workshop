@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package refusals.positional_message;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/positional_message";
+
+// MessageService makes a message field positional.
+service MessageService {
+  // GetThing has a message positional.
+  rpc GetThing(GetThingRequest) returns (Empty);
+}
+
+// GetThingRequest has a message at positional 0.
+message GetThingRequest {
+  // inner can not be positional.
+  Empty inner = 1 [(steading.surface.v1.field).positional = 0];
+}
+
+// Empty is an empty message.
+message Empty {}

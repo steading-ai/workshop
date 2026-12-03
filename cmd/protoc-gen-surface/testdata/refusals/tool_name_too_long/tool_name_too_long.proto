@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package refusals.tool_name_too_long;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/tool_name_too_long";
+
+// LongService has a method whose tool name is too long.
+service LongService {
+  // GetTheVeryLongAndWindingNameOfAThingThatGoesOnAndOn derives a name over 48 characters.
+  rpc GetTheVeryLongAndWindingNameOfAThingThatGoesOnAndOn(Empty) returns (Empty);
+}
+
+// Empty is an empty message.
+message Empty {}

@@ -11,3 +11,15 @@ run = ["buf", "generate"]
 [[generator]]
 name = "codec-testpb"
 run = ["buf", "generate", "--template", "codec/internal/testpb/buf.gen.yaml"]
+
+# protoc-gen-surface's golden files, from the example contract under
+# internal/testdata.
+[[generator]]
+name = "surface-example"
+run = ["buf", "generate", "--template", "internal/testdata/buf.gen.yaml"]
+
+# The descriptor images protoc-gen-surface's specs drive the generator with:
+# the example contract and the contracts it must refuse.
+[[generator]]
+name = "surface-images"
+run = ["sh", "-c", "buf build internal/testdata -o cmd/protoc-gen-surface/testdata/example.binpb && buf build cmd/protoc-gen-surface/testdata/refusals -o cmd/protoc-gen-surface/testdata/refusals.binpb"]

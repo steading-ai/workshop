@@ -1,0 +1,39 @@
+# The buf workspace: every protobuf module in the repository, sharing one
+# googleapis dependency pinned in buf.lock.
+version: v2
+modules:
+  # steading.surface.v1, the shared options and error detail
+  # (docs/adr/0002-api-conventions.md).
+  - path: proto
+    lint:
+      use:
+        - STANDARD
+        - COMMENTS
+    breaking:
+      use:
+        - FILE
+  # The codec's test messages. They are fixtures, not an API, so they live
+  # in one unversioned package beside their Go code.
+  - path: codec/internal/testpb
+    lint:
+      use:
+        - STANDARD
+      except:
+        - PACKAGE_DIRECTORY_MATCH
+        - PACKAGE_VERSION_SUFFIX
+  # The example contract protoc-gen-surface's golden files come from.
+  - path: internal/testdata
+    lint:
+      use:
+        - STANDARD
+        - COMMENTS
+  # Contracts protoc-gen-surface must refuse. Each breaks one surface rule
+  # on purpose, so only buf's minimal rules apply.
+  - path: cmd/protoc-gen-surface/testdata/refusals
+    lint:
+      use:
+        - MINIMAL
+      except:
+        - PACKAGE_DIRECTORY_MATCH
+deps:
+  - buf.build/googleapis/googleapis

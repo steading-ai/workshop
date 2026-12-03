@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package refusals.positional_repeated_first;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/positional_repeated_first";
+
+// RepeatedService puts a repeated positional first.
+service RepeatedService {
+  // GetThings has a repeated positional before another.
+  rpc GetThings(GetThingsRequest) returns (Empty);
+}
+
+// GetThingsRequest has a repeated field at positional 0 and a string at 1.
+message GetThingsRequest {
+  // ids are first, though repeated.
+  repeated string ids = 1 [(steading.surface.v1.field).positional = 0];
+  // name is second.
+  string name = 2 [(steading.surface.v1.field).positional = 1];
+}
+
+// Empty is an empty message.
+message Empty {}

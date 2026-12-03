@@ -1,0 +1,215 @@
+syntax = "proto3";
+
+// Package example.v1 is the contract protoc-gen-surface's golden files are
+// generated from. It exercises every option the generator reads.
+package example.v1;
+
+import "google/api/field_behavior.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "steading/surface/v1/options.proto";
+
+option go_package = "github.com/steading-ai/workshop/internal/testdata/example/v1;examplev1";
+
+// ThingService keeps things.
+service ThingService {
+  option (steading.surface.v1.service) = {mcp_instructions: "Things are found with list_things and read with get_thing. Watch a thing with watch_thing, passing the last cursor as after to continue."};
+
+  // GetThing returns one thing.
+  rpc GetThing(GetThingRequest) returns (GetThingResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListThings returns things, newest first, one page at a time.
+  rpc ListThings(ListThingsRequest) returns (ListThingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (steading.surface.v1.method) = {
+      cli: [
+        "things list",
+        "things ls"
+      ]
+    };
+  }
+
+  // CreateThing makes a thing.
+  rpc CreateThing(CreateThingRequest) returns (CreateThingResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // DeleteThing deletes a thing. Its history can't be recovered.
+  rpc DeleteThing(DeleteThingRequest) returns (DeleteThingResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (steading.surface.v1.method) = {destructive: true};
+  }
+
+  // WatchThing streams a thing's changes as they happen.
+  rpc WatchThing(WatchThingRequest) returns (stream WatchThingResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (steading.surface.v1.method) = {
+      mcp: MCP_EXPOSURE_INCLUDE
+      stream_bound: 50
+    };
+  }
+}
+
+// AdminService runs maintenance. Only methods that opt in are MCP tools.
+service AdminService {
+  option (steading.surface.v1.service) = {mcp_mode: MCP_MODE_OPT_IN};
+
+  // CompactStore rewrites the store to reclaim space.
+  rpc CompactStore(CompactStoreRequest) returns (CompactStoreResponse) {
+    option (steading.surface.v1.method) = {cli: ["admin compact"]};
+  }
+
+  // GetStoreStats reports the store's size.
+  rpc GetStoreStats(GetStoreStatsRequest) returns (GetStoreStatsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (steading.surface.v1.method) = {mcp: MCP_EXPOSURE_INCLUDE};
+  }
+}
+
+// Priority says how soon a thing matters.
+enum Priority {
+  // Not set.
+  PRIORITY_UNSPECIFIED = 0;
+  // Drop everything.
+  PRIORITY_P0 = 1;
+  // Today.
+  PRIORITY_P1 = 2;
+  // This week.
+  PRIORITY_P2 = 3;
+  // Some time.
+  PRIORITY_P3 = 4;
+  // Maybe never.
+  PRIORITY_P4 = 5;
+}
+
+// Thing is something kept.
+message Thing {
+  // thing_id identifies the thing.
+  string thing_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // title names the thing for people.
+  string title = 2 [(google.api.field_behavior) = REQUIRED];
+  // priority says how soon the thing matters.
+  Priority priority = 3;
+  // labels tag the thing.
+  repeated string labels = 4;
+  // size is the thing's size in bytes.
+  int64 size = 5;
+  // create_time is when the thing was made.
+  google.protobuf.Timestamp create_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // attributes are free-form key-value pairs.
+  map<string, string> attributes = 7;
+}
+
+// GetThingRequest names the thing to return.
+message GetThingRequest {
+  // thing_id identifies the thing.
+  string thing_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (steading.surface.v1.field).positional = 0
+  ];
+}
+
+// GetThingResponse holds the thing.
+message GetThingResponse {
+  // thing is the requested thing.
+  Thing thing = 1;
+}
+
+// ListThingsRequest selects a page of things.
+message ListThingsRequest {
+  // priority, when set, keeps only things of that priority.
+  Priority priority = 1;
+  // labels, when set, keeps only things with every one of them.
+  repeated string labels = 2;
+  // page_size is the most things to return; 0 means the default, and
+  // larger than the maximum is clamped.
+  int32 page_size = 3 [(steading.surface.v1.field).max_page_size = 100];
+  // page_token is a next_page_token from an earlier call with the same
+  // filter.
+  string page_token = 4;
+}
+
+// ListThingsResponse holds one page of things.
+message ListThingsResponse {
+  // things is this page, newest first.
+  repeated Thing things = 1;
+  // next_page_token fetches the next page; empty on the last page.
+  string next_page_token = 2;
+}
+
+// CreateThingRequest describes the thing to make.
+message CreateThingRequest {
+  // thing is the thing to make; its thing_id is chosen by the server.
+  Thing thing = 1 [(google.api.field_behavior) = REQUIRED];
+  // request_id makes the call idempotent; the runtimes mint one when
+  // omitted.
+  string request_id = 2;
+}
+
+// CreateThingResponse holds the thing made.
+message CreateThingResponse {
+  // thing is the thing as stored.
+  Thing thing = 1;
+}
+
+// DeleteThingRequest names the thing to delete.
+message DeleteThingRequest {
+  // thing_id identifies the thing.
+  string thing_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (steading.surface.v1.field).positional = 0
+  ];
+  // request_id makes the call idempotent; the runtimes mint one when
+  // omitted.
+  string request_id = 2;
+  // update_mask is unused by deletion; it shows how a mask is described.
+  google.protobuf.FieldMask update_mask = 3;
+}
+
+// DeleteThingResponse is empty.
+message DeleteThingResponse {}
+
+// WatchThingRequest names the thing to follow and where to resume.
+message WatchThingRequest {
+  // thing_id identifies the thing.
+  string thing_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (steading.surface.v1.field).positional = 0
+  ];
+  // after resumes just after this cursor; empty starts from the first
+  // change.
+  string after = 2;
+}
+
+// WatchThingResponse is one change to a thing.
+message WatchThingResponse {
+  // cursor is this change's position; pass it as after to resume.
+  string cursor = 1;
+  // thing is the thing as of this change.
+  Thing thing = 2;
+}
+
+// CompactStoreRequest asks for a compaction.
+message CompactStoreRequest {
+  // dry_run reports what would be reclaimed without rewriting.
+  bool dry_run = 1;
+}
+
+// CompactStoreResponse reports the compaction.
+message CompactStoreResponse {
+  // reclaimed_bytes is how much space was, or would be, reclaimed.
+  uint64 reclaimed_bytes = 1;
+}
+
+// GetStoreStatsRequest takes no input.
+message GetStoreStatsRequest {}
+
+// GetStoreStatsResponse reports the store's size.
+message GetStoreStatsResponse {
+  // total_bytes is the store's size.
+  uint64 total_bytes = 1;
+  // ratio is the share of the store in use.
+  double ratio = 2;
+}

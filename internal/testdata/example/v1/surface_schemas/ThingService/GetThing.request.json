@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "example.v1.GetThingRequest",
+  "type": "object",
+  "description": "GetThingRequest names the thing to return.",
+  "properties": {
+    "thing_id": {
+      "description": "thing_id identifies the thing.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "thing_id"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,76 @@
+{
+  "commands": [
+    {
+      "name": "admin compact",
+      "method": "/example.v1.AdminService/CompactStore",
+      "read_only": false
+    },
+    {
+      "name": "store-stats get",
+      "method": "/example.v1.AdminService/GetStoreStats",
+      "read_only": true
+    },
+    {
+      "name": "thing create",
+      "method": "/example.v1.ThingService/CreateThing",
+      "read_only": false
+    },
+    {
+      "name": "thing delete",
+      "method": "/example.v1.ThingService/DeleteThing",
+      "read_only": false
+    },
+    {
+      "name": "thing get",
+      "method": "/example.v1.ThingService/GetThing",
+      "read_only": true
+    },
+    {
+      "name": "thing watch",
+      "method": "/example.v1.ThingService/WatchThing",
+      "read_only": true
+    },
+    {
+      "name": "things list",
+      "method": "/example.v1.ThingService/ListThings",
+      "read_only": true
+    },
+    {
+      "name": "things ls",
+      "method": "/example.v1.ThingService/ListThings",
+      "read_only": true
+    }
+  ],
+  "tools": [
+    {
+      "name": "create_thing",
+      "method": "/example.v1.ThingService/CreateThing",
+      "read_only": false
+    },
+    {
+      "name": "delete_thing",
+      "method": "/example.v1.ThingService/DeleteThing",
+      "read_only": false
+    },
+    {
+      "name": "get_store_stats",
+      "method": "/example.v1.AdminService/GetStoreStats",
+      "read_only": true
+    },
+    {
+      "name": "get_thing",
+      "method": "/example.v1.ThingService/GetThing",
+      "read_only": true
+    },
+    {
+      "name": "list_things",
+      "method": "/example.v1.ThingService/ListThings",
+      "read_only": true
+    },
+    {
+      "name": "watch_thing",
+      "method": "/example.v1.ThingService/WatchThing",
+      "read_only": true
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package refusals.destructive_read;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/destructive_read";
+
+// ReadService has a read marked destructive.
+service ReadService {
+  // GetThing returns a thing, and claims to destroy state.
+  rpc GetThing(Empty) returns (Empty) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (steading.surface.v1.method) = {destructive: true};
+  }
+}
+
+// Empty is an empty message.
+message Empty {}

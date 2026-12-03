@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package refusals.max_page_size_misplaced;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/max_page_size_misplaced";
+
+// PageService declares a page maximum on the wrong field.
+service PageService {
+  // ListThings sets max_page_size on limit.
+  rpc ListThings(ListThingsRequest) returns (Empty);
+}
+
+// ListThingsRequest puts max_page_size on a field not named page_size.
+message ListThingsRequest {
+  // limit is not page_size.
+  int32 limit = 1 [(steading.surface.v1.field).max_page_size = 10];
+}
+
+// Empty is an empty message.
+message Empty {}

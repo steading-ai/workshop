@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package refusals.command_path_twice;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/command_path_twice";
+
+// ThingService has two methods claiming one command path.
+service ThingService {
+  // GetThing returns a thing.
+  rpc GetThing(Empty) returns (Empty) {
+    option (steading.surface.v1.method) = {cli: ["thing get"]};
+  }
+  // FetchThing returns a thing too.
+  rpc FetchThing(Empty) returns (Empty) {
+    option (steading.surface.v1.method) = {cli: ["thing get"]};
+  }
+}
+
+// Empty is an empty message.
+message Empty {}

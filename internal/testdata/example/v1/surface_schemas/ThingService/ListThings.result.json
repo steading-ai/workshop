@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "example.v1.ListThingsResponse (tool result)",
+  "type": "object",
+  "description": "ListThingsResponse holds one page of things.",
+  "properties": {
+    "things": {
+      "description": "things is this page, newest first.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/example.v1.Thing"
+      }
+    },
+    "next_page_token": {
+      "description": "next_page_token fetches the next page; empty on the last page.",
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "example.v1.Thing": {
+      "type": "object",
+      "description": "Thing is something kept.",
+      "properties": {
+        "thing_id": {
+          "description": "thing_id identifies the thing.",
+          "type": "string"
+        },
+        "title": {
+          "description": "title names the thing for people.",
+          "type": "string"
+        },
+        "priority": {
+          "description": "priority says how soon the thing matters.",
+          "type": "string",
+          "enum": [
+            "unspecified",
+            "p0",
+            "p1",
+            "p2",
+            "p3",
+            "p4"
+          ]
+        },
+        "labels": {
+          "description": "labels tag the thing.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "size": {
+          "description": "size is the thing's size in bytes.",
+          "type": "integer"
+        },
+        "create_time": {
+          "description": "create_time is when the thing was made.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "attributes": {
+          "description": "attributes are free-form key-value pairs.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

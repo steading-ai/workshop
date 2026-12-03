@@ -1,0 +1,13 @@
+# go tool devtool generate runs buf generate with this file for the example
+# contract, whose protoc-gen-surface output is committed as golden files.
+version: v2
+inputs:
+  - directory: internal/testdata
+plugins:
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: internal/testdata
+    opt: paths=source_relative
+  - local: ["go", "tool", "protoc-gen-surface"]
+    out: internal/testdata
+    opt: paths=source_relative
+    strategy: all

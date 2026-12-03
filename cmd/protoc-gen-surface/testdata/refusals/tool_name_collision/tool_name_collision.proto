@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package refusals.tool_name_collision;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/tool_name_collision";
+
+// FirstService has GetThing.
+service FirstService {
+  // GetThing returns a thing.
+  rpc GetThing(Empty) returns (Empty) {
+    option (steading.surface.v1.method) = {cli: ["first get"]};
+  }
+}
+
+// SecondService has GetThing too, so both derive get_thing.
+service SecondService {
+  // GetThing returns a thing.
+  rpc GetThing(Empty) returns (Empty) {
+    option (steading.surface.v1.method) = {cli: ["second get"]};
+  }
+}
+
+// Empty is an empty message.
+message Empty {}

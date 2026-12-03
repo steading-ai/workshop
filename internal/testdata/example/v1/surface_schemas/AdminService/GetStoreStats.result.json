@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "example.v1.GetStoreStatsResponse (tool result)",
+  "type": "object",
+  "description": "GetStoreStatsResponse reports the store's size.",
+  "properties": {
+    "total_bytes": {
+      "description": "total_bytes is the store's size.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "ratio": {
+      "description": "ratio is the share of the store in use.",
+      "type": "number"
+    }
+  }
+}

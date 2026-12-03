@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "example.v1.ListThingsRequest",
+  "type": "object",
+  "description": "ListThingsRequest selects a page of things.",
+  "properties": {
+    "priority": {
+      "description": "priority, when set, keeps only things of that priority.",
+      "type": "string",
+      "enum": [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ]
+    },
+    "labels": {
+      "description": "labels, when set, keeps only things with every one of them.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "page_size": {
+      "description": "page_size is the most things to return; 0 means the default, and larger than the maximum is clamped.",
+      "type": "integer"
+    },
+    "page_token": {
+      "description": "page_token is a next_page_token from an earlier call with the same filter.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}

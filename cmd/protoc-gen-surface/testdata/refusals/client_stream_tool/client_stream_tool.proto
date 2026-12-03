@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package refusals.client_stream_tool;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/client_stream_tool";
+
+// UploadService exposes a client stream to MCP.
+service UploadService {
+  // UploadThing takes a stream of parts.
+  rpc UploadThing(stream Empty) returns (Empty) {
+    option (steading.surface.v1.method) = {mcp: MCP_EXPOSURE_INCLUDE};
+  }
+}
+
+// Empty is an empty message.
+message Empty {}
