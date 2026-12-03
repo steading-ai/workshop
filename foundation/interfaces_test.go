@@ -118,13 +118,11 @@ var _ = Describe("adopting the interfaces component", Ordered, Label("integratio
 		Expect(err).NotTo(HaveOccurred(), string(out))
 
 		repo = GinkgoT().TempDir()
-		for _, args := range [][]string{{"git", "init", "--quiet"}} {
-			o, err := run(ctx, args[0], args[1:]...)
-			Expect(err).NotTo(HaveOccurred(), o)
-		}
+		o, err := run(ctx, "git", "init", "--quiet")
+		Expect(err).NotTo(HaveOccurred(), o)
 		write("AGENTS.md", "# Demo\n")
 		write("mise.toml", "[tools]\n")
-		o, err := run(ctx, gkBin, "init", "-o", "text",
+		o, err = run(ctx, gkBin, "init", "-o", "text",
 			"--var", "project=demo", "--var", "proto=true",
 			"--var", "go_package_prefix=example.test/demo/gen",
 			"--var", "describe_cmd=go run ./cmd/demo --describe")
@@ -174,7 +172,7 @@ var _ = Describe("adopting the interfaces component", Ordered, Label("integratio
 		}
 	}, NodeTimeout(10*60e9))
 
-	It("fails hk check --all, naming the budget, once a tool is over footprint_per_tool", func(ctx SpecContext) {
+	It("fails generate and hk check --all, naming the budget, once a tool is over footprint_per_tool", func(ctx SpecContext) {
 		manifest := filepath.Join(repo, "groundskeeper.toml")
 		data, err := os.ReadFile(manifest)
 		Expect(err).NotTo(HaveOccurred())
@@ -184,6 +182,9 @@ var _ = Describe("adopting the interfaces component", Ordered, Label("integratio
 		o, err := run(ctx, gkBin, "apply", "-o", "text")
 		Expect(err).NotTo(HaveOccurred(), o)
 		Expect(os.ReadFile(filepath.Join(repo, "devtool.toml"))).To(ContainSubstring("per_tool = 10\n"))
+		o, err = run(ctx, "mise", "x", "--", "go", "tool", "devtool", "generate")
+		Expect(err).To(HaveOccurred(), o)
+		Expect(o).To(MatchRegexp(`tool get_greeting is \d+ bytes, over the per_tool budget of 10`))
 		o, err = run(ctx, "mise", "x", "--", "hk", "check", "--all")
 		Expect(err).To(HaveOccurred(), o)
 		Expect(o).To(MatchRegexp(`tool get_greeting is \d+ bytes, over the per_tool budget of 10`))

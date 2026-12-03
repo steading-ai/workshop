@@ -65,4 +65,4 @@ gk init --var project=<slug> --var proto=true --var go_package_prefix=<module>/g
 go get -tool github.com/steading-ai/workshop/cmd/protoc-gen-surface@vX.Y.Z github.com/steading-ai/workshop/cmd/buf-plugin-conventions@vX.Y.Z google.golang.org/protobuf/cmd/protoc-gen-go connectrpc.com/connect/v2/cmd/protoc-gen-connect-go
 ```
 
-`gk init` writes `groundskeeper.toml` with every component unless `--component` names some, then applies. `gk version` prints `steading` and the foundation's version. After taking a new Workshop release, run `gk apply`. `gk check` reports drift; a repository that wants it in every `hk check` adds it to `hk.steps.pkl`.
+`gk init` writes `groundskeeper.toml` with every component unless `--component` names some, then applies. `interfaces` has required vars, so a repository without protos names the other components with `--component`. `gk version` prints `steading` and the foundation's version. After taking a new Workshop release, run `gk apply`. `gk check` reports drift; a repository that wants it in every `hk check` adds it to `hk.steps.pkl`.
