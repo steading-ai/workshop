@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"path"
+	"regexp"
 	"strings"
 )
 
@@ -15,9 +16,10 @@ type span struct {
 	contentStart, contentEnd int
 }
 
-// sections finds every managed section in data. A marker is a line holding
-// "gk:begin <id>" or "gk:end <id>" as whitespace-separated words, whatever
-// comment syntax surrounds them. Markers must pair up: a begin without its
+// sections finds every managed section in data. A marker is a line that
+// is only "gk:begin <id>" or "gk:end <id>", optionally inside a line or
+// block comment (see markerLine). Bytes are compared exactly, so a section
+// whose line endings the repository converted to CRLF reads as edited. Markers must pair up: a begin without its
 // end, an end without its begin, a section repeated, or one section opened
 // inside another is an error naming the section and line.
 func sections(data []byte) (map[string]span, error) {
@@ -57,15 +59,19 @@ func sections(data []byte) (map[string]span, error) {
 	return found, nil
 }
 
+// markerLine matches a whole marker line: optional indentation, an
+// optional comment opener, "gk:begin <id>" or "gk:end <id>", and an
+// optional comment closer. Anchoring to the whole line keeps prose that
+// mentions the syntax from being taken for a marker.
+var markerLine = regexp.MustCompile(`^\s*(?:#|//|--|/\*|<!--)?\s*gk:(begin|end)\s+([A-Za-z0-9_.-]+?)\s*(?:-->|\*/)?\s*$`)
+
 // marker reports whether line is a section marker, and which.
 func marker(line []byte) (kind, id string) {
-	fields := strings.Fields(string(line))
-	for i := 0; i+1 < len(fields); i++ {
-		if fields[i] == "gk:begin" || fields[i] == "gk:end" {
-			return fields[i], fields[i+1]
-		}
+	m := markerLine.FindSubmatch(line)
+	if m == nil {
+		return "", ""
 	}
-	return "", ""
+	return "gk:" + string(m[1]), string(m[2])
 }
 
 // sectionContent returns the section's content in data, and whether the

@@ -147,12 +147,18 @@ func inside(r *os.Root, name string) error {
 		if info.Mode()&fs.ModeSymlink == 0 {
 			continue
 		}
-		if _, err := r.Stat(prefix); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("refusing to write %s: %s leads outside the repository: %w", name, prefix, err)
-		}
 		if i == len(parts)-1 {
-			// Renaming over a symlink replaces the link, not its target.
+			// Renaming over a symlink replaces the link, not its target,
+			// but reading it first must not leave the root either.
+			if _, err := r.Stat(prefix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("refusing to write %s: it is a symlink leading outside the repository: %w", name, err)
+			}
 			return nil
+		}
+		if _, err := r.Stat(prefix); err != nil {
+			// A dangling link would fail only at MkdirAll, after other
+			// files were written.
+			return fmt.Errorf("refusing to write %s: %s is a symlink leading outside the repository or nowhere: %w", name, prefix, err)
 		}
 	}
 	return nil

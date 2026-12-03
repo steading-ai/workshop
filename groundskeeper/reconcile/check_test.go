@@ -2,6 +2,8 @@ package reconcile_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -74,6 +76,13 @@ var _ = Describe("Check", Label("unit"), func() {
 		Expect(r.apply(f, all, reconcile.ApplyOptions{})).To(Succeed())
 		Expect(rules(r.check(acme("1.1.0", "Lint.\n"), all))).To(ConsistOf("gk/lock groundskeeper.lock"))
 		Expect(rules(r.check(f, adopt("editor", "agents")))).To(ContainElement("gk/lock groundskeeper.lock"))
+	})
+
+	It("reports a lock that is missing after an apply", func() {
+		f := acme("1.0.0", "Lint.\n")
+		Expect(r.apply(f, all, reconcile.ApplyOptions{})).To(Succeed())
+		Expect(os.Remove(filepath.Join(r.root, manifest.LockFileName))).To(Succeed())
+		Expect(rules(r.check(f, all))).To(ConsistOf("gk/lock groundskeeper.lock"))
 	})
 
 	Describe("component checks and exceptions", func() {

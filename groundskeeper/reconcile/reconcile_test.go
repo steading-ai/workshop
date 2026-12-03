@@ -298,6 +298,31 @@ var _ = Describe("Reconciliation", Label("unit"), func() {
 		Expect(info.Mode().Perm()).To(Equal(os.FileMode(0o600)))
 	})
 
+	It("refuses, before writing anything, a path under a dangling symlink", func() {
+		Expect(os.Symlink("nowhere", filepath.Join(r.root, "link"))).To(Succeed())
+		f := foundationtest.New("acme", "1.0.0").Component("editor").
+			Managed("a.txt", "a\n").
+			Managed("link/z.txt", "z\n").
+			Build()
+		Expect(r.apply(f, adopt("editor"), reconcile.ApplyOptions{})).To(MatchError(ContainSubstring("link/z.txt")))
+		Expect(r.exists("a.txt")).To(BeFalse())
+	})
+
+	It("ignores prose that mentions the marker syntax", func() {
+		r.write("AGENTS.md", "Sections look like: see gk:begin lint for details.\n")
+		Expect(r.apply(acme("1.0.0", "Lint.\n"), all, reconcile.ApplyOptions{})).To(Succeed())
+		Expect(r.read("AGENTS.md")).To(HavePrefix("Sections look like: see gk:begin lint for details.\n<!-- gk:begin lint -->\nLint.\n"))
+	})
+
+	It("finds markers in block comments and with CRLF line endings", func() {
+		f := foundationtest.New("acme", "1.0.0").Component("style").Section("site.css", "base", "a{}\n").Build()
+		r.write("site.css", "/* gk:begin base */\r\na{}\n/* gk:end base */\r\nb{}\n")
+		// Found and already matching: a skip, not an append.
+		Expect(kinds(r.plan(f, adopt("style")))).To(Equal(map[string]reconcile.Kind{"site.css#base": reconcile.Skip}))
+		r.write("site.css", "  /*gk:begin base*/\na{}\n/* gk:end base */\r\n")
+		Expect(kinds(r.plan(f, adopt("style")))).To(Equal(map[string]reconcile.Kind{"site.css#base": reconcile.Skip}))
+	})
+
 	It("refuses a plan made stale by a later edit", func() {
 		f := acme("1.0.0", "Lint.\n")
 		p := r.plan(f, all)

@@ -117,12 +117,17 @@ func actionDiagnostic(a Action) (foundation.Diagnostic, bool) {
 // lockDiagnostics reports where the lock disagrees with the manifest, or
 // lags the foundation in ways a file comparison doesn't show.
 func lockDiagnostics(f foundation.Foundation, m manifest.Manifest, lock manifest.Lock, p Changeset) []foundation.Diagnostic {
-	if lock.Foundation == "" && len(lock.Files) == 0 {
-		return nil
-	}
 	var diags []foundation.Diagnostic
 	add := func(format string, args ...any) {
 		diags = append(diags, foundation.Diagnostic{Rule: RuleLock, Path: manifest.LockFileName, Message: fmt.Sprintf(format, args...), NextStep: "run gk apply"})
+	}
+	if lock.Foundation == "" && len(lock.Files) == 0 {
+		// No lock. Before a first apply the missing files say enough;
+		// after one, the lock itself is what is missing.
+		if len(p.Lock.Files) > 0 && !p.hasWrites() {
+			add("no lock records what gk wrote")
+		}
+		return diags
 	}
 	if lock.Foundation != m.Foundation {
 		add("lock records foundation %q, but the manifest adopts %q", lock.Foundation, m.Foundation)
