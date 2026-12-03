@@ -176,7 +176,7 @@ var _ = Describe("the steading foundation", Label("unit"), func() {
 		Expect(os.WriteFile(agents, append(data, after...), 0o644)).To(Succeed())
 
 		Expect(run("apply")).To(Equal(gk.ExitOK), stderr.String())
-		Expect(stdout.String()).To(BeEmpty(), "a second apply changes nothing")
+		Expect(stdout.String()).To(Equal(`{"changes":0}`+"\n"), "a second apply changes nothing")
 		Expect(run("check")).To(Equal(gk.ExitOK), stdout.String())
 
 		data, err = os.ReadFile(agents)

@@ -115,10 +115,64 @@ var _ = Describe("gk", Label("unit"), func() {
 			_, err := os.Stat(filepath.Join(dir, manifest.FileName))
 			Expect(os.IsNotExist(err)).To(BeTrue())
 		})
+
+		Describe("missing a var only some components need", func() {
+			var mixed foundation.Foundation
+			BeforeEach(func() {
+				mixed = foundationtest.New("acme", "1.0.0").
+					Component("editor").
+					Scaffolded(".editorconfig", "root = true\n").
+					Component("api").
+					Managed("api.txt", "{{.prefix}}\n").
+					Var(foundation.Var{Name: "prefix", Required: true}).
+					Component("docs").
+					Requires("api").
+					Scaffolded("DOCS.md", "docs\n").
+					Component("agents").
+					Section("AGENTS.md", "rules", "{{.project}}\n").
+					Var(foundation.Var{Name: "project", Required: true}).
+					Build()
+			})
+			initMixed := func(args ...string) (int, map[string]string) {
+				var stdout, stderr bytes.Buffer
+				code := gk.Run(context.Background(), mixed, append([]string{"init", "-C", dir}, args...), nil, &stdout, &stderr)
+				var failure map[string]string
+				Expect(json.Unmarshal(stderr.Bytes(), &failure)).To(Succeed(), stderr.String())
+				return code, failure
+			}
+
+			It("refuses with a next step naming the vars and the components that need none", func() {
+				code, failure := initMixed("--var", "project=it's mine")
+				Expect(code).To(Equal(gk.ExitUsage))
+				Expect(failure["error"]).To(ContainSubstring(`component "api": prefix is required`))
+				Expect(failure["next_step"]).To(Equal(
+					`give --var prefix=<value>, or adopt only the components that need none: gk init --component editor --component agents --var 'project=it'\''s mine'`))
+				_, err := os.Stat(filepath.Join(dir, manifest.FileName))
+				Expect(os.IsNotExist(err)).To(BeTrue())
+			})
+
+			It("succeeds with the command its next step suggests", func() {
+				_, failure := initMixed("--var", "project=demo")
+				args := strings.Fields(strings.SplitN(failure["next_step"], ": ", 2)[1])
+				Expect(args[:2]).To(Equal([]string{"gk", "init"}))
+				var stdout, stderr bytes.Buffer
+				code := gk.Run(context.Background(), mixed, append([]string{"init", "-C", dir}, args[2:]...), nil, &stdout, &stderr)
+				Expect(code).To(Equal(gk.ExitOK), stderr.String())
+				m, err := manifest.Parse([]byte(read(manifest.FileName)))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(m.Components).To(Equal([]string{"editor", "agents"}))
+			})
+
+			It("names only the vars when components were chosen", func() {
+				code, failure := initMixed("--component", "docs", "--var", "project=demo")
+				Expect(code).To(Equal(gk.ExitUsage))
+				Expect(failure["next_step"]).To(Equal("give --var prefix=<value>"))
+			})
+		})
 	})
 
 	Describe("apply", func() {
-		It("reports no changes after init, as text and as an empty JSON stream", func() {
+		It("reports no changes after init, as text and as one JSON record", func() {
 			Expect(run("init").code).To(Equal(gk.ExitOK))
 
 			r := run("apply", "-o", "text")
@@ -127,7 +181,7 @@ var _ = Describe("gk", Label("unit"), func() {
 
 			r = run("apply", "-o", "json")
 			Expect(r.code).To(Equal(gk.ExitOK), r.stderr)
-			Expect(r.stdout).To(BeEmpty())
+			Expect(r.stdout).To(Equal(`{"changes":0}` + "\n"))
 		})
 
 		It("refuses a conflict without --overwrite, and resolves it with", func() {

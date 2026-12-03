@@ -6,10 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime/debug"
+	"slices"
 	"strings"
 
 	"github.com/steading-ai/workshop/groundskeeper/foundation"
@@ -166,8 +168,9 @@ func apply(ctx context.Context, f foundation.Foundation, r repository, overwrite
 	return ExitOK
 }
 
-// printActions prints every action that changes something, or "no
-// changes" in text mode when none does. With overwritten set, a conflict
+// printActions prints every action that changes something, or, when none
+// does, "no changes" as text and {"changes":0} as JSON, so a script can
+// tell an up-to-date repository from no output. With overwritten set, a conflict
 // is printed as the change the overwrite made.
 func printActions(o *outputs, actions []reconcile.Action, overwritten bool) {
 	printed := false
@@ -190,8 +193,14 @@ func printActions(o *outputs, actions []reconcile.Action, overwritten bool) {
 		}, fmt.Sprintf("%s %s (%s, %s): %s", kind, where, a.Class, a.Component, a.Reason))
 	}
 	if !printed {
-		o.note("no changes")
+		o.record(noChangesRecord{}, "no changes")
 	}
+}
+
+// noChangesRecord is the one JSON record of a plan or apply that changes
+// nothing.
+type noChangesRecord struct {
+	Changes int `json:"changes"`
 }
 
 func runCheck(ctx context.Context, f foundation.Foundation, dir string, o *outputs) int {
@@ -236,6 +245,9 @@ func initFlags(flags *flag.FlagSet) func(context.Context, foundation.Foundation,
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return o.fail(ExitInternal, err, "")
 		}
+		if missing := missingVars(f, m); len(missing) > 0 {
+			return o.fail(ExitUsage, missingError(missing), missingNextStep(f, m, components, vars, missing))
+		}
 		r := repository{dir: dir, manifest: m}
 		// Plan before writing anything, so a bad selection or var leaves
 		// the repository untouched.
@@ -247,6 +259,86 @@ func initFlags(flags *flag.FlagSet) func(context.Context, foundation.Foundation,
 		}
 		return apply(ctx, f, r, false, "; "+manifest.FileName+" was written, so finish with gk apply", o)
 	}
+}
+
+// missingVars returns, by component, the required vars m's components
+// declare and m doesn't give, in the foundation's order.
+func missingVars(f foundation.Foundation, m manifest.Manifest) map[string][]string {
+	missing := map[string][]string{}
+	for _, c := range f.Components {
+		if !slices.Contains(m.Components, c.Name) {
+			continue
+		}
+		for _, v := range c.Vars {
+			if _, ok := m.Vars[v.Name]; v.Required && !ok {
+				missing[c.Name] = append(missing[c.Name], v.Name)
+			}
+		}
+	}
+	return missing
+}
+
+// missingError names every missing var with its component.
+func missingError(missing map[string][]string) error {
+	var errs []error
+	for _, component := range slices.Sorted(maps.Keys(missing)) {
+		for _, v := range missing[component] {
+			errs = append(errs, fmt.Errorf("%w: component %q: %s is required", foundation.ErrVar, component, v))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// missingNextStep names the ways forward: give the missing vars, or, when
+// init chose every component, adopt only those that neither need a missing
+// var nor require a component that does.
+func missingNextStep(f foundation.Foundation, m manifest.Manifest, named, vars []string, missing map[string][]string) string {
+	var give []string
+	for _, component := range slices.Sorted(maps.Keys(missing)) {
+		for _, v := range missing[component] {
+			give = append(give, "--var "+v+"=<value>")
+		}
+	}
+	next := "give " + strings.Join(give, " ")
+	if len(named) > 0 {
+		return next
+	}
+	excluded := map[string]bool{}
+	for name := range missing {
+		excluded[name] = true
+	}
+	// Requires names earlier components only in a valid foundation, but
+	// repeat until nothing changes so the order doesn't matter.
+	for changed := true; changed; {
+		changed = false
+		for _, c := range f.Components {
+			if excluded[c.Name] {
+				continue
+			}
+			for _, req := range c.Requires {
+				if excluded[req] {
+					excluded[c.Name], changed = true, true
+					break
+				}
+			}
+		}
+	}
+	args := []string{"gk", "init"}
+	for _, name := range m.Components {
+		if !excluded[name] {
+			args = append(args, "--component", name)
+		}
+	}
+	if len(args) == 2 {
+		return next
+	}
+	for _, v := range vars {
+		if strings.ContainsAny(v, " \t\"'$`\\") {
+			v = "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
+		}
+		args = append(args, "--var", v)
+	}
+	return next + ", or adopt only the components that need none: " + strings.Join(args, " ")
 }
 
 // newManifest selects the named components and the ones they require, or

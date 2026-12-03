@@ -115,7 +115,7 @@ var _ = Describe("adopting the steading foundation", Ordered, Label("integration
 	It("reports no changes on a second gk apply, in either output", func(ctx SpecContext) {
 		out, err := run(ctx, gkBin, "apply", "-o", "json")
 		Expect(err).NotTo(HaveOccurred(), out)
-		Expect(strings.TrimSpace(out)).To(BeEmpty())
+		Expect(strings.TrimSpace(out)).To(Equal(`{"changes":0}`))
 		out, err = run(ctx, gkBin, "apply", "-o", "text")
 		Expect(err).NotTo(HaveOccurred(), out)
 		Expect(strings.TrimSpace(out)).To(Equal("no changes"))
