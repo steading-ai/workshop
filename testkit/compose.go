@@ -106,7 +106,9 @@ func (c *Compose) run(ctx context.Context, args ...string) (string, error) {
 // RequireRuntime makes sure the docker CLI reaches a container runtime.
 // When it doesn't, a spec labelled Integration fails, since it exists to
 // run against one, and any other spec is skipped; either way the reason
-// names DOCKER_HOST and the CLI's error.
+// names DOCKER_HOST and the CLI's error. A spec labelled Unit and not
+// Integration fails without asking, since it may not reach a runtime
+// (WR3).
 func RequireRuntime() {
 	ginkgo.GinkgoHelper()
 	fail, reason := runtimeVerdict(ginkgo.CurrentSpecReport().Labels())
@@ -123,6 +125,9 @@ func RequireRuntime() {
 // an empty reason when it answers, or why not and whether a spec with
 // labels should fail rather than skip.
 func runtimeVerdict(labels []string) (fail bool, reason string) {
+	if slices.Contains(labels, Unit) && !slices.Contains(labels, Integration) {
+		return true, "testkit: RequireRuntime is for integration specs; a unit spec can't reach a container runtime (WR3)"
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "docker", "version", "--format", "{{.Server.Version}}")

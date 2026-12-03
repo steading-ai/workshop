@@ -42,6 +42,15 @@ var _ = Describe("RunName", Label(testkit.Unit), func() {
 	})
 })
 
+var _ = Describe("File", Label(testkit.Unit), func() {
+	It("writes an embedded Compose file into the spec's temporary directory", func() {
+		path := testkit.File("dynamodb.yaml")
+		data, err := os.ReadFile(path)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(data)).To(ContainSubstring("amazon/dynamodb-local:3.3.2@sha256:"))
+	})
+})
+
 var _ = Describe("FreePort", Label(testkit.Unit), func() {
 	It("returns a port that can be listened on", func() {
 		port := testkit.FreePort()
@@ -54,17 +63,20 @@ var _ = Describe("FreePort", Label(testkit.Unit), func() {
 var _ = Describe("RequireRuntime", Label(testkit.Unit), func() {
 	BeforeEach(func() { GinkgoT().Setenv("DOCKER_HOST", unreachable) })
 
-	It("skips a spec that isn't integration, and fails one that is, naming DOCKER_HOST", func() {
-		fail, reason := testkit.RuntimeVerdict([]string{testkit.Unit})
+	It("skips an unlabelled spec and fails an integration one, naming DOCKER_HOST", func() {
+		fail, reason := testkit.RuntimeVerdict(nil)
 		Expect(fail).To(BeFalse())
 		Expect(reason).To(ContainSubstring("DOCKER_HOST is " + unreachable))
-		fail, _ = testkit.RuntimeVerdict([]string{testkit.Integration})
+		fail, reason = testkit.RuntimeVerdict([]string{testkit.Integration})
 		Expect(fail).To(BeTrue())
+		Expect(reason).To(ContainSubstring("DOCKER_HOST is " + unreachable))
 	})
 
-	It("skips the spec it is called from", func() {
-		testkit.RequireRuntime()
-		Fail("RequireRuntime returned without a runtime")
+	It("fails a unit spec without asking the runtime", func() {
+		GinkgoT().Setenv("PATH", "")
+		fail, reason := testkit.RuntimeVerdict([]string{testkit.Unit})
+		Expect(fail).To(BeTrue())
+		Expect(reason).To(ContainSubstring("a unit spec can't reach a container runtime"))
 	})
 })
 

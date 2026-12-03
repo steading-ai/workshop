@@ -10,15 +10,22 @@
 //
 // Specs labelled Unit never reach a container runtime; those that need one
 // are labelled Integration and call RequireRuntime first.
+//
+// Cleanup runs through Ginkgo's DeferCleanup, which an interrupt still
+// runs but a SIGKILL, a `go test -timeout` panic or an out-of-memory kill
+// doesn't: such a run leaves its project behind. Its containers carry the
+// label com.docker.compose.project=<RunName>, so `docker compose -p <name>
+// down --volumes` removes it.
 package testkit
 
 import (
 	"crypto/rand"
+	"embed"
 	"encoding/hex"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/onsi/ginkgo/v2"
@@ -74,9 +81,22 @@ func FreePort() int {
 	return port
 }
 
-// File returns the path of one of testkit's Compose files, such as
-// "dynamodb.yaml".
+//go:embed compose/*.yaml
+var files embed.FS
+
+// File writes one of testkit's Compose files, such as "dynamodb.yaml", into
+// the spec's temporary directory and returns its path, so it is found
+// however the spec binary was built. It fails the spec for a name testkit
+// doesn't hold.
 func File(name string) string {
-	_, here, _, _ := runtime.Caller(0)
-	return filepath.Join(filepath.Dir(here), "compose", name)
+	ginkgo.GinkgoHelper()
+	data, err := files.ReadFile("compose/" + name)
+	if err != nil {
+		ginkgo.Fail(fmt.Sprintf("testkit: no Compose file %q: %v", name, err))
+	}
+	path := filepath.Join(ginkgo.GinkgoT().TempDir(), name)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		ginkgo.Fail("testkit: writing " + path + ": " + err.Error())
+	}
+	return path
 }
