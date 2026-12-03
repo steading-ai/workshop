@@ -1,0 +1,10 @@
+# go tool devtool generate runs buf generate with this file. protoc-gen-go
+# comes from go.mod's tool directives, so generation needs no network once
+# modules are downloaded.
+version: v2
+inputs:
+  - directory: proto
+plugins:
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: gen
+    opt: paths=source_relative

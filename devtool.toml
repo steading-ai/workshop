@@ -1,7 +1,8 @@
 # devtool's configuration (go tool devtool). Each [[generator]] is one
 # command that generate and check-generated run from the repository root, in
-# order:
-#
-#   [[generator]]
-#   name = "protobuf"
-#   run = ["buf", "generate"]
+# order.
+
+# steading.surface.v1's Go code under gen/, from proto/ (buf.gen.yaml).
+[[generator]]
+name = "protobuf"
+run = ["buf", "generate"]

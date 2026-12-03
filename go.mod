@@ -8,6 +8,7 @@ require (
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/mod v0.43.0
+	google.golang.org/protobuf v1.36.12
 )
 
 require (
@@ -29,4 +30,5 @@ require (
 tool (
 	github.com/onsi/ginkgo/v2/ginkgo
 	github.com/steading-ai/workshop/cmd/devtool
+	google.golang.org/protobuf/cmd/protoc-gen-go
 )

@@ -1,6 +1,6 @@
 # API conventions
 
-Rules for authors of proto files whose services Workshop turns into CLI commands and MCP tools. `docs/adr/0002-api-conventions.md` records why each rule was chosen and what renaming would break. The shared options named here will live in package `steading.surface.v1`; until that package exists, these are the names it will define.
+Rules for authors of proto files whose services Workshop turns into CLI commands and MCP tools. `docs/adr/0002-api-conventions.md` records why each rule was chosen and what renaming would break. The shared options named here live in package `steading.surface.v1`, in `proto/steading/surface/v1/options.proto`, whose comments describe each option.
 
 ## Naming
 
@@ -8,7 +8,7 @@ Rules for authors of proto files whose services Workshop turns into CLI commands
 - **MCP tools** are named by the generator: the method name in snake case, so `GetBuild` is the tool `get_build`, `GetCIRun` is `get_ci_run` and `ListS3Objects` is `list_s3_objects`. Don't name tools by hand. A derived name over 48 characters, or two methods on one server that derive the same name, are refused.
 - **Identifiers** are plain strings named for what they identify, such as `build_id`. Don't use hierarchical resource names.
 - **Responses** wrap the resource (`GetBuildResponse { Build build = 1; }`) rather than returning it bare.
-- **The shared options** will be in package `steading.surface.v1` (`proto/steading/surface/v1/`), with extension numbers 50800–50899: `(steading.surface.v1.method)` on methods and `(steading.surface.v1.field)` on fields.
+- **The shared options** are in package `steading.surface.v1` (`proto/steading/surface/v1/`), with extension numbers 50800–50899: `(steading.surface.v1.method)` on methods, `(steading.surface.v1.field)` on fields, `(steading.surface.v1.service)` on services and `(steading.surface.v1.enum_value)` on enum values. Import `steading/surface/v1/options.proto`, and use the generated Go package `github.com/steading-ai/workshop/gen/steading/surface/v1`; never regenerate it.
 
 ## Fields
 
@@ -42,7 +42,7 @@ Errors carry an upper-snake-case reason (`BUILD_NOT_FOUND`), the domain of the A
 
 ## Example
 
-One service showing a `Get`, a paged `List`, a mutation with `request_id` and a `Watch` with a resume cursor. It uses only `google.api.field_behavior`, so it lints before `steading.surface.v1` exists; the comments say where the shared options go.
+One service showing a `Get`, a paged `List`, a mutation with `request_id` and a `Watch` with a resume cursor. It uses only `google.api.field_behavior`, so it lints without importing `steading.surface.v1`; the comments say where the shared options go.
 
 ```proto
 syntax = "proto3";
