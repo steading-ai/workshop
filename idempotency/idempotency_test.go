@@ -43,15 +43,32 @@ var _ = Describe("ReceiptFor", Label("unit"), func() {
 })
 
 var _ = storetest.Describe("an in-memory store", Label("unit"), func(context.Context) storetest.Subject {
-	m := &memory{receipts: map[idempotency.Key]idempotency.Receipt{}, counts: map[string]int{}}
-	return storetest.Subject{Store: m, Commit: m.commit, CommitFailing: m.commitFailing, Count: m.count}
+	return newMemory(0).subject()
 })
 
-// memory is a Store whose transactions are a mutex.
+// Like DynamoDB, which refuses a transaction on an item another
+// transaction holds, this store refuses a receipt while another commit of
+// it is in flight, so racing calls fail before the winner's receipt exists.
+var _ = storetest.Describe("an in-memory store whose commits take a while", Label("unit"), func(context.Context) storetest.Subject {
+	return newMemory(30 * time.Millisecond).subject()
+})
+
+// memory is a Store whose transactions are a mutex, each commit taking
+// delay with its receipt held in flight.
 type memory struct {
 	mu       sync.Mutex
+	delay    time.Duration
 	receipts map[idempotency.Key]idempotency.Receipt
+	inFlight map[idempotency.Key]bool
 	counts   map[string]int
+}
+
+func newMemory(delay time.Duration) *memory {
+	return &memory{delay: delay, receipts: map[idempotency.Key]idempotency.Receipt{}, inFlight: map[idempotency.Key]bool{}, counts: map[string]int{}}
+}
+
+func (m *memory) subject() storetest.Subject {
+	return storetest.Subject{Store: m, Commit: m.commit, CommitFailing: m.commitFailing, Count: m.count}
 }
 
 type memoryWrite struct {
@@ -59,7 +76,10 @@ type memoryWrite struct {
 	receipt idempotency.Receipt
 }
 
-var errExists = errors.New("memory: a receipt exists for the key")
+var (
+	errExists   = errors.New("memory: a receipt exists for the key")
+	errConflict = errors.New("memory: another commit holds the key")
+)
 
 func (m *memory) Lookup(_ context.Context, key idempotency.Key) (idempotency.Receipt, bool, error) {
 	m.mu.Lock()
@@ -75,13 +95,25 @@ func (m *memory) ReceiptWrite(key idempotency.Key, hash [32]byte, response []byt
 func (m *memory) commit(_ context.Context, w idempotency.Write, effect string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if w != nil {
-		mw := w.(memoryWrite)
-		if _, ok := m.receipts[mw.key]; ok {
-			return errExists
-		}
-		m.receipts[mw.key] = mw.receipt
+	if w == nil {
+		m.counts[effect]++
+		return nil
 	}
+	mw := w.(memoryWrite)
+	if _, ok := m.receipts[mw.key]; ok {
+		return errExists
+	}
+	if m.inFlight[mw.key] {
+		return errConflict
+	}
+	if m.delay > 0 {
+		m.inFlight[mw.key] = true
+		m.mu.Unlock()
+		time.Sleep(m.delay)
+		m.mu.Lock()
+		delete(m.inFlight, mw.key)
+	}
+	m.receipts[mw.key] = mw.receipt
 	m.counts[effect]++
 	return nil
 }

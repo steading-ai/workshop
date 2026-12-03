@@ -11,9 +11,18 @@
 // The receipt is written in the mutation's own transaction: Interceptor
 // hands the handler a pending receipt, and the handler adds ReceiptFor's
 // Write to the transaction that does the work. Work that fails leaves no
-// receipt, and of two racing calls only the one whose transaction commits
-// does the work; the interceptor answers the other from the winner's
-// receipt.
+// receipt. Racing calls with one key all run the handler, but only one
+// transaction commits, so only the work inside that transaction happens
+// once; anything the handler does outside it, such as calling another
+// service, happens once per call. The interceptor answers the losers from
+// the winner's receipt, or, if the winner hasn't committed by the time it
+// has looked a few times, with the loser's own error, which the caller
+// retries.
+//
+// The request hash uses protobuf's deterministic encoding, which is stable
+// within one build but not promised across protobuf releases: a retry
+// served by a build with a different encoding may be refused as
+// key_reused.
 //
 // The request_id value is never logged or put in an error (WR9).
 package idempotency

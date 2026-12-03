@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -26,7 +27,6 @@ type Option func(*config)
 
 type config struct {
 	ttl time.Duration
-	now func() time.Time
 }
 
 // WithTTL sets how long the store keeps a receipt, and so how long a
@@ -46,10 +46,15 @@ func WithTTL(d time.Duration) Option { return func(c *config) { c.ttl = d } }
 //     appeared, another call with the key committed first, and the
 //     interceptor answers from that receipt instead.
 //
+// A handler that succeeds without asking ReceiptFor for its receipt fails
+// with code internal, since its work had no receipt and a retry would
+// repeat it.
+//
 // Streaming calls, requests without a request_id field and requests that
-// leave it empty pass through.
+// leave it empty pass through. The request and response types must be
+// registered in protoregistry.GlobalTypes, as generated types are.
 func Interceptor(store Store, principalFrom func(context.Context) string, opts ...Option) connect.ServerInterceptor {
-	c := config{ttl: DefaultTTL, now: time.Now}
+	c := config{ttl: DefaultTTL}
 	for _, opt := range opts {
 		opt(&c)
 	}
@@ -85,10 +90,26 @@ func Interceptor(store Store, principalFrom func(context.Context) string, opts .
 			if done, err := call.answer(ctx); done || err != nil {
 				return err
 			}
-			p := &Pending{store: store, key: key, hash: hash, expiresAt: c.now().Add(c.ttl)}
+			p := &Pending{store: store, key: key, hash: hash, expiresAt: time.Now().Add(c.ttl)}
 			herr := next(context.WithValue(ctx, pendingKey{}, p), spec, replay)
 			if herr == nil {
+				if !p.asked.Load() {
+					return rpcerror.From(errors.New("idempotency: " + spec.Procedure + " succeeded without committing a receipt from ReceiptFor"))
+				}
 				return nil
+			}
+			// Another call with the key may have committed first, or may
+			// still be committing: a store can refuse this call's
+			// transaction while the winner's is in flight.
+			for _, wait := range retryWaits {
+				if done, err := call.answer(ctx); done {
+					return err
+				}
+				select {
+				case <-ctx.Done():
+					return herr
+				case <-time.After(wait):
+				}
 			}
 			if done, err := call.answer(ctx); done {
 				return err
@@ -97,6 +118,10 @@ func Interceptor(store Store, principalFrom func(context.Context) string, opts .
 		}
 	}
 }
+
+// retryWaits are the pauses between looks for the winner's receipt after
+// the handler fails.
+var retryWaits = []time.Duration{20 * time.Millisecond, 50 * time.Millisecond, 100 * time.Millisecond, 200 * time.Millisecond}
 
 // call is one intercepted call with a request_id.
 type call struct {
@@ -164,6 +189,7 @@ func (s *replayStream) Receive(msg any) error {
 
 // Pending is the receipt a handler commits with its work.
 type Pending struct {
+	asked     atomic.Bool
 	store     Store
 	key       Key
 	hash      [32]byte
@@ -173,8 +199,9 @@ type Pending struct {
 type pendingKey struct{}
 
 // ReceiptFor returns the write that commits the call's receipt with
-// response, which the handler adds to the transaction that does its work
-// and then sends as its response. It reports false when the call needs no
+// response. The handler adds it to the same transaction that does its
+// work, then sends response: a receipt committed apart from the work
+// doesn't make the work happen once. It reports false when the call needs no
 // receipt: Interceptor isn't installed, or the request left request_id
 // empty.
 func ReceiptFor(ctx context.Context, response proto.Message) (Write, bool, error) {
@@ -182,6 +209,7 @@ func ReceiptFor(ctx context.Context, response proto.Message) (Write, bool, error
 	if !ok {
 		return nil, false, nil
 	}
+	p.asked.Store(true)
 	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(response)
 	if err != nil {
 		return nil, false, err

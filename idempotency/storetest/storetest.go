@@ -226,6 +226,13 @@ func Describe(name string, labels ginkgo.Labels, setup func(ctx context.Context)
 				gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(2))
 			})
 
+			ginkgo.It("fails a handler that succeeds without committing a receipt", func(ctx ginkgo.SpecContext) {
+				req := request(unique())
+				svc.skipReceipt.Store(true)
+				_, err := create(ctx, "p", req)
+				gomega.Expect(connect.CodeOf(err)).To(gomega.Equal(connect.CodeInternal))
+			})
+
 			ginkgo.It("refuses a request_id from a call with no principal", func(ctx ginkgo.SpecContext) {
 				_, err := create(ctx, "", request(unique()))
 				gomega.Expect(connect.CodeOf(err)).To(gomega.Equal(connect.CodeUnauthenticated))
@@ -237,8 +244,9 @@ func Describe(name string, labels ginkgo.Labels, setup func(ctx context.Context)
 // service is ThingService.CreateThing, whose side effect is the counter
 // named by the thing's title.
 type service struct {
-	subject  Subject
-	failNext atomic.Bool
+	subject     Subject
+	failNext    atomic.Bool
+	skipReceipt atomic.Bool
 }
 
 func (s *service) create(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -249,9 +257,12 @@ func (s *service) create(ctx context.Context, _ connect.Spec, stream connect.Ser
 	thing := proto.CloneOf(req.GetThing())
 	thing.ThingId = unique()
 	res := &examplev1.CreateThingResponse{Thing: thing}
-	receipt, _, err := idempotency.ReceiptFor(ctx, res)
-	if err != nil {
-		return err
+	var receipt idempotency.Write
+	if !s.skipReceipt.Swap(false) {
+		var err error
+		if receipt, _, err = idempotency.ReceiptFor(ctx, res); err != nil {
+			return err
+		}
 	}
 	if s.failNext.Swap(false) {
 		return s.subject.CommitFailing(ctx, receipt)

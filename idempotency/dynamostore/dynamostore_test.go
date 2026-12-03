@@ -56,6 +56,11 @@ var _ = Describe("ReceiptWrite", Label(testkit.Unit), func() {
 	})
 })
 
+// DynamoDB Local serialises transactions and never answers
+// TransactionConflict, so this run shows the store's conditions and the
+// interceptor's replay against the real API, not how DynamoDB itself
+// refuses a transaction while another holds the receipt; idempotency's
+// unit specs simulate that with a store whose commits take a while.
 var _ = Describe("against DynamoDB Local", Ordered, Label(testkit.Integration), func() {
 	var client *dynamodb.Client
 	table := "receipts"
