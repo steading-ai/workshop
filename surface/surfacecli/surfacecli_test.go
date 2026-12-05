@@ -391,6 +391,7 @@ var _ = Describe("Build", Label("unit"), func() {
 	It("keeps backticks in a comment out of the flag's value name, and explains an uncommented idempotency key", func(ctx SpecContext) {
 		t := examplev1.ThingServiceSurface
 		t.Methods = slices.Clone(t.Methods)
+		var quoted string
 		for i, m := range t.Methods {
 			m.Flags = slices.Clone(m.Flags)
 			for j, f := range m.Flags {
@@ -399,6 +400,7 @@ var _ = Describe("Build", Label("unit"), func() {
 					m.Flags[j].Help = ""
 				case slices.Contains(m.Commands, "things list") && f.Type == surface.FlagString && !f.Repeated:
 					m.Flags[j].Help = "the value `buildkite-agent meta-data get` reads"
+					quoted = f.Name
 				}
 			}
 			t.Methods[i] = m
@@ -413,7 +415,9 @@ var _ = Describe("Build", Label("unit"), func() {
 			Expect(code).To(Equal(cli.ExitOK), errb.String())
 			return out.String()
 		}
+		Expect(quoted).NotTo(BeEmpty(), "things list has a single string flag to quote in")
 		list := help("things", "list")
+		Expect(list).To(MatchRegexp(`--`+quoted+` string\s+the value`), "the flag's value name is its type")
 		Expect(list).To(ContainSubstring("the value 'buildkite-agent meta-data get' reads"))
 		Expect(list).NotTo(MatchRegexp(`--\S+ buildkite-agent`), "the backticked text isn't a value name")
 		Expect(help("thing", "create")).To(MatchRegexp(`--request-id string\s+the idempotency key; when none is given, one is minted and printed`))

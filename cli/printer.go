@@ -51,7 +51,8 @@ func PrinterFrom(cmd *cobra.Command) *Printer {
 // Stdout returns the stdout Run gave cmd, for a command that writes a
 // protocol rather than results, such as an MCP server on stdio. Inside Run,
 // cmd.OutOrStdout() is stderr: cobra's own messages go there, and stdout
-// carries only what the command writes.
+// carries only what the command writes. Like PrinterFrom, it panics on a
+// command Run didn't start.
 func Stdout(cmd *cobra.Command) io.Writer {
 	return PrinterFrom(cmd).out
 }
