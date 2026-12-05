@@ -253,7 +253,7 @@ func (b *builder) command(t surface.Table, m surface.Method, name string) (*cobr
 		}
 		v := &value{flag: f}
 		inv.values[f.Name] = v
-		usage := f.Help + hint(f)
+		usage := help(m, f) + hint(f)
 		switch {
 		case f.Type == surface.FlagBool && !f.Repeated:
 			fl.Bool(f.Name, false, usage)
@@ -293,6 +293,21 @@ func (b *builder) command(t surface.Table, m surface.Method, name string) (*cobr
 		return p.Print(res)
 	}
 	return cmd, nil
+}
+
+// idempotencyHelp is the usage of a request's idempotency key flag whose
+// field has no comment.
+const idempotencyHelp = "the idempotency key; when none is given, one is minted and printed: pass it back when retrying, so the change happens once"
+
+// help is a flag's usage before its hint: the field's comment, with
+// backticks as single quotes, since pflag takes backticked text in a
+// usage as the flag's value name (pflag.UnquoteUsage).
+func help(m surface.Method, f surface.Flag) string {
+	h := f.Help
+	if h == "" && f.Field == m.RequestIDField {
+		h = idempotencyHelp
+	}
+	return strings.ReplaceAll(h, "`", "'")
 }
 
 // hint describes the values a flag takes, for its usage.

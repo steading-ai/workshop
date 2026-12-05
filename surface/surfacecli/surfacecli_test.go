@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -385,6 +386,37 @@ var _ = Describe("Build", Label("unit"), func() {
 		Expect(r.stdout).To(ContainSubstring("request_id makes the call idempotent"))
 		r = run(ctx, "thing", "--help")
 		Expect(r.stdout).To(ContainSubstring("GetThing returns one thing."))
+	})
+
+	It("keeps backticks in a comment out of the flag's value name, and explains an uncommented idempotency key", func(ctx SpecContext) {
+		t := examplev1.ThingServiceSurface
+		t.Methods = slices.Clone(t.Methods)
+		for i, m := range t.Methods {
+			m.Flags = slices.Clone(m.Flags)
+			for j, f := range m.Flags {
+				switch {
+				case m.RequestIDField != "" && f.Field == m.RequestIDField:
+					m.Flags[j].Help = ""
+				case slices.Contains(m.Commands, "things list") && f.Type == surface.FlagString && !f.Repeated:
+					m.Flags[j].Help = "the value `buildkite-agent meta-data get` reads"
+				}
+			}
+			t.Methods[i] = m
+		}
+		help := func(path ...string) string {
+			GinkgoHelper()
+			root, err := surfacecli.Build([]surface.Table{t}, deps)
+			Expect(err).NotTo(HaveOccurred())
+			root.Use = "example"
+			var out, errb bytes.Buffer
+			code := cli.Run(root, append(path, "--help"), strings.NewReader(""), &out, &errb, cli.WithContext(ctx))
+			Expect(code).To(Equal(cli.ExitOK), errb.String())
+			return out.String()
+		}
+		list := help("things", "list")
+		Expect(list).To(ContainSubstring("the value 'buildkite-agent meta-data get' reads"))
+		Expect(list).NotTo(MatchRegexp(`--\S+ buildkite-agent`), "the backticked text isn't a value name")
+		Expect(help("thing", "create")).To(MatchRegexp(`--request-id string\s+the idempotency key; when none is given, one is minted and printed`))
 	})
 
 	It("fails the command with the request hook's error, before sending", func(ctx SpecContext) {
