@@ -95,6 +95,12 @@ var _ = Describe("the steading foundation", Label("unit"), func() {
 		Expect(render(agents, "AGENTS.md", gkf.Vars{"project": "thresh"})).To(ContainSubstring("Branch `thresh-<node number>`"))
 	})
 
+	It("leaves a repository room to define test labels of its own", func() {
+		text := render(component("agents"), "AGENTS.md", gkf.Vars{"project": "thresh"})
+		Expect(text).To(ContainSubstring("a repository may define more in its own sections"))
+		Expect(text).NotTo(ContainSubstring("Every spec carries one of these labels"))
+	})
+
 	Describe("the interfaces component", func() {
 		vars := gkf.Vars{"go_package_prefix": "example.test/demo/gen", "describe_cmd": "go run ./cmd/demo mcp --describe"}
 

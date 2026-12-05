@@ -12,7 +12,7 @@ Acceptance criteria are commands. A node is done when each of its criteria runs 
 
 ## Test labels
 
-Specs are Ginkgo and Gomega. Every spec carries one of these labels:
+Specs are Ginkgo and Gomega. Every spec carries a label saying what it needs to run. The foundation defines two, and a repository may define more in its own sections:
 
 - `unit`: never reaches a container runtime;
 - `integration`: needs emulators or other real tools.
