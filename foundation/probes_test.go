@@ -128,15 +128,38 @@ var _ = Describe("each rule, against a probe that breaks it", Label("unit"), fun
 
 	It("store-boundary: excludes each store_sdk_also glob, and nothing more without one", func() {
 		store := gkf.Vars{"store_package": "example.test/probe/internal/store"}
-		Expect(strings.Count(render(component("lint"), ".golangci.base.yml", store), `"!${base-path}/`)).To(Equal(1))
+		plain := render(component("lint"), ".golangci.base.yml", store)
+		Expect(strings.Count(plain, `"!${base-path}/`)).To(Equal(1))
+		Expect(plain).To(ContainSubstring("        # Only the store package calls the database.\n        store-boundary:\n"))
+		Expect(plain).To(ContainSubstring("desc: only example.test/probe/internal/store may use github.com/aws/aws-sdk-go-v2/service/dynamodb\n"))
 		store["store_sdk_also"] = "internal/adapters/**,internal/shim/**"
 		base := render(component("lint"), ".golangci.base.yml", store)
 		Expect(base).To(ContainSubstring(`- "!${base-path}/internal/store/**"`))
 		Expect(base).To(ContainSubstring(`- "!${base-path}/internal/adapters/**"`))
 		Expect(base).To(ContainSubstring(`- "!${base-path}/internal/shim/**"`))
-		_, err := component("lint").Resolve(gkf.Vars{"store_sdk_also": "../elsewhere/**"})
-		Expect(err).To(MatchError(ContainSubstring("store_sdk_also")))
 	})
+
+	DescribeTable("store-boundary: store_sdk_also takes only globs inside the module",
+		func(globs string, ok bool) {
+			_, err := component("lint").Resolve(gkf.Vars{"store_sdk_also": globs})
+			if ok {
+				Expect(err).NotTo(HaveOccurred())
+			} else {
+				Expect(err).To(MatchError(ContainSubstring("store_sdk_also")))
+			}
+		},
+		Entry("a directory tree", "internal/adapters/**", true),
+		Entry("a wildcard segment", "cmd/shim-*/**", true),
+		Entry("spec files", "internal/reactor/integration/*_test.go", true),
+		Entry("several", "internal/adapters/**,internal/shim/**", true),
+		Entry("a parent", "../elsewhere/**", false),
+		Entry("an absolute path", "/abs/**", false),
+		Entry("a hidden directory", ".hidden/**", false),
+		Entry("an empty segment", "a//b", false),
+		Entry("a trailing comma", "a/**,", false),
+		Entry("a space after a comma", "a/**, b/**", false),
+		Entry("a quote", `a"/**`, false),
+	)
 
 	It("store-boundary: is off when store_package is empty", func() {
 		Expect(render(component("lint"), ".golangci.base.yml", nil)).NotTo(ContainSubstring("store-boundary"))
