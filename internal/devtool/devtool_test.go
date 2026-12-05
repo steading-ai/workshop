@@ -59,11 +59,31 @@ run = ["go", "run", "./cmd/surface"]
 			Entry("a generator without a name", "[[generator]]\nrun = [\"x\"]\n", "generator 1 has no name"),
 			Entry("a generator without a command", "[[generator]]\nname = \"a\"\n", `generator "a" has no run command`),
 			Entry("malformed TOML", "[[generator]\n", "devtool.toml:1"),
+			Entry("a test label Ginkgo can't filter on", "[test]\nlabels = [\"E2E\"]\n", `test label "E2E"`),
 		)
 	})
 
 	It("refuses an unknown test label", func() {
-		err := devtool.Test(context.Background(), ".", "e2e", nil, nil)
+		err := devtool.Test(context.Background(), ".", "e2e", nil, nil, nil)
 		Expect(err).To(MatchError(ContainSubstring(`unknown label "e2e"`)))
+		Expect(err).To(MatchError(ContainSubstring("[test] labels")))
+	})
+
+	It("runs a label devtool.toml's [test] table adds, with a container runtime", func() {
+		c, err := devtool.ParseConfig([]byte("[test]\nlabels = [\"e2e\", \"load\"]\n"))
+		Expect(err).NotTo(HaveOccurred())
+		cmd, err := devtool.TestCommand(context.Background(), "root", "e2e", c.Test.Labels)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cmd.Args).To(Equal([]string{"go", "tool", "ginkgo", "-r", "--label-filter=e2e"}))
+		Expect(cmd.Dir).To(Equal("root"))
+		Expect(cmd.Env).NotTo(ContainElement("DOCKER_HOST=" + devtool.UnreachableDocker))
+		_, err = devtool.TestCommand(context.Background(), "root", "acceptance", c.Test.Labels)
+		Expect(err).To(MatchError(ContainSubstring(`unknown label "acceptance"`)))
+	})
+
+	It("runs unit specs with no reachable container runtime", func() {
+		cmd, err := devtool.TestCommand(context.Background(), "root", "unit", nil)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cmd.Env).To(ContainElement("DOCKER_HOST=" + devtool.UnreachableDocker))
 	})
 })

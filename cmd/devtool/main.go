@@ -6,7 +6,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -127,10 +129,16 @@ func testCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return devtool.Test(cmd.Context(), root, label, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			// A repository without devtool.toml has only the standard
+			// labels.
+			c, err := devtool.LoadConfig(root)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			return devtool.Test(cmd.Context(), root, label, c.Test.Labels, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
-	cmd.Flags().StringVar(&label, "label", "", "the spec label: unit or integration")
+	cmd.Flags().StringVar(&label, "label", "", "the spec label: unit, integration, or one devtool.toml's [test] labels add")
 	_ = cmd.MarkFlagRequired("label")
 	return cmd
 }

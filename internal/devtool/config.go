@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -26,6 +27,27 @@ type Config struct {
 	// Footprint is the MCP interface's byte budgets, which footprint
 	// enforces.
 	Footprint Budget `toml:"footprint"`
+	// Test is the [test] table, which test reads.
+	Test TestConfig `toml:"test"`
+}
+
+// TestConfig is the [test] table.
+type TestConfig struct {
+	// Labels are the spec labels test accepts besides unit and
+	// integration, such as e2e.
+	Labels []string `toml:"labels"`
+}
+
+// label is a spec label as Ginkgo's label filter takes one.
+var label = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+func (t TestConfig) check() error {
+	for _, l := range t.Labels {
+		if !label.MatchString(l) {
+			return fmt.Errorf("%s: test label %q isn't lowercase letters, digits and hyphens, starting with a letter", ConfigFile, l)
+		}
+	}
+	return nil
 }
 
 // Budget is the [footprint] table: limits, in bytes of compact JSON, on
@@ -126,6 +148,9 @@ func ParseConfig(data []byte) (Config, error) {
 		}
 	}
 	if err := c.Footprint.check(); err != nil {
+		return Config{}, err
+	}
+	if err := c.Test.check(); err != nil {
 		return Config{}, err
 	}
 	return c, nil
