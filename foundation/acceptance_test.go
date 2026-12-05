@@ -3,6 +3,7 @@ package foundation_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -111,6 +112,34 @@ var _ = Describe("adopting the steading foundation", Ordered, Label("integration
 			Expect(out).To(ContainSubstring("✔ "+step), "hk ran %s", step)
 		}
 	}, NodeTimeout(10*60e9))
+
+	It("installs the foundation's tools from its lock, with none pinned in mise.toml", func(ctx SpecContext) {
+		out, err := run(ctx, "env", "MISE_LOCKED=1", "mise", "install", "--dry-run")
+		Expect(err).NotTo(HaveOccurred(), out)
+		Expect(out).NotTo(ContainSubstring("is not in the lockfile"))
+	}, NodeTimeout(5*60e9))
+
+	It("runs the pre-commit unit specs after the repository's own steps", func(ctx SpecContext) {
+		out, err := run(ctx, "mise", "x", "--", "hk", "run", "pre-commit", "--plan", "--json", "--all")
+		Expect(err).NotTo(HaveOccurred(), out)
+		// hk prints progress before the plan's JSON.
+		var plan struct {
+			Steps []struct {
+				Name      string   `json:"name"`
+				DependsOn []string `json:"dependsOn"`
+			} `json:"steps"`
+		}
+		start := strings.Index(out, "{")
+		Expect(start).NotTo(BeNumerically("<", 0), out)
+		Expect(json.Unmarshal([]byte(out[start:]), &plan)).To(Succeed(), out)
+		var depends []string
+		for _, step := range plan.Steps {
+			if step.Name == "test-unit" {
+				depends = step.DependsOn
+			}
+		}
+		Expect(depends).To(ContainElements("golangci-lint", "check-generated", "repo-step"))
+	}, NodeTimeout(5*60e9))
 
 	It("reports no changes on a second gk apply, in either output", func(ctx SpecContext) {
 		out, err := run(ctx, gkBin, "apply", "-o", "json")

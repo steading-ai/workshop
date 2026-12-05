@@ -9,6 +9,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/pelletier/go-toml/v2"
 
 	"github.com/steading-ai/workshop"
 	"github.com/steading-ai/workshop/foundation"
@@ -77,6 +78,25 @@ var _ = Describe("the steading foundation", Label("unit"), func() {
 		}
 	})
 
+	It("locks each tool it pins, unless the repository pins another version", func() {
+		tools := component("tools")
+		locked := func(vars gkf.Vars) map[string]any {
+			var lock struct {
+				Tools map[string]any `toml:"tools"`
+			}
+			Expect(toml.Unmarshal([]byte(render(tools, ".mise/mise.lock", vars)), &lock)).To(Succeed())
+			return lock.Tools
+		}
+		Expect(locked(nil)).To(HaveKey("go"))
+		Expect(locked(nil)).To(HaveLen(5))
+		for _, key := range []string{"buf", "github:rvben/rumdl", "golangci-lint", "hk"} {
+			Expect(locked(nil)).To(HaveKey(key))
+		}
+		other := locked(gkf.Vars{"go": "1.99.0"})
+		Expect(other).NotTo(HaveKey("go"))
+		Expect(other).To(HaveLen(4))
+	})
+
 	It("lints protobuf with buf only when the repository says it has some", func() {
 		checks := component("checks")
 		Expect(render(checks, "hk.pkl", nil)).NotTo(ContainSubstring("buf"))
@@ -84,6 +104,7 @@ var _ = Describe("the steading foundation", Label("unit"), func() {
 		Expect(withProto).To(ContainSubstring(`["buf-lint"] = Builtins.buf_lint`))
 		Expect(withProto).To(ContainSubstring(`"go-vet", "buf-lint", "rumdl"`))
 		Expect(withProto).To(ContainSubstring("...repo.steps"))
+		Expect(withProto).To(ContainSubstring(`"check-generated") + repo.steps.keys.toList()`))
 	})
 
 	It("names branches after the required project var", func() {
