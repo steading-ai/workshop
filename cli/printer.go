@@ -48,6 +48,14 @@ func PrinterFrom(cmd *cobra.Command) *Printer {
 	panic("cli: PrinterFrom called on a command Run didn't start")
 }
 
+// Stdout returns the stdout Run gave cmd, for a command that writes a
+// protocol rather than results, such as an MCP server on stdio. Inside Run,
+// cmd.OutOrStdout() is stderr: cobra's own messages go there, and stdout
+// carries only what the command writes.
+func Stdout(cmd *cobra.Command) io.Writer {
+	return PrinterFrom(cmd).out
+}
+
 // Mode returns the output mode, JSON or Text.
 func (p *Printer) Mode() string { return p.mode }
 

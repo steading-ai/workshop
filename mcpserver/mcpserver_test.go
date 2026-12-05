@@ -12,11 +12,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/spf13/cobra"
 
+	"github.com/steading-ai/workshop/cli"
 	"github.com/steading-ai/workshop/internal/testdata/example/fake"
 	examplev1 "github.com/steading-ai/workshop/internal/testdata/example/v1"
 	"github.com/steading-ai/workshop/mcpserver"
@@ -251,4 +254,32 @@ var _ = Describe("New", Label("unit"), func() {
 		Expect(err).To(MatchError(ContainSubstring(`tool "c" has no input schema`)))
 		Expect(err).To(MatchError(ContainSubstring(`tool "d" has no handler`)))
 	})
+})
+
+var _ = Describe("ServeStdio under cli.Run", Label("unit"), func() {
+	It("serves a client on the stdout cli.Stdout gives, while cobra's own output goes to stderr", func(ctx SpecContext) {
+		s := exampleServer(slog.New(slog.DiscardHandler))
+		inR, inW := io.Pipe()
+		outR, outW := io.Pipe()
+		var stderr syncBuffer
+		cmd := &cobra.Command{Use: "serve", RunE: func(cmd *cobra.Command, _ []string) error {
+			Expect(cmd.OutOrStdout()).NotTo(BeIdenticalTo(cli.Stdout(cmd)), "cobra's output isn't stdout")
+			return s.ServeStdio(cmd.Context(), cmd.InOrStdin(), cli.Stdout(cmd))
+		}}
+		done := make(chan int, 1)
+		go func() {
+			defer GinkgoRecover()
+			done <- cli.Run(cmd, nil, inR, outW, &stderr, cli.WithContext(ctx))
+			_ = outW.Close()
+		}()
+		cs, err := mcp.NewClient(&mcp.Implementation{Name: "spec", Version: "v1"}, nil).
+			Connect(ctx, &mcp.IOTransport{Reader: outR, Writer: inW}, nil)
+		Expect(err).NotTo(HaveOccurred())
+		res, err := cs.ListTools(ctx, nil)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.Tools).NotTo(BeEmpty())
+		Expect(cs.Close()).To(Succeed())
+		Eventually(ctx, done).Should(Receive(Equal(cli.ExitOK)))
+		Expect(stderr.String()).NotTo(ContainSubstring("jsonrpc"))
+	}, SpecTimeout(30*time.Second))
 })

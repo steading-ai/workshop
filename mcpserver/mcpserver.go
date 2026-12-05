@@ -114,7 +114,8 @@ func check(t Tool) error {
 }
 
 // ServeStdio serves the tools to the one client on in and out until the
-// client closes in or ctx ends.
+// client closes in or ctx ends. A command run by cli.Run passes
+// cmd.InOrStdin() and cli.Stdout(cmd); its cmd.OutOrStdout() is stderr.
 func (s *Server) ServeStdio(ctx context.Context, in io.Reader, out io.Writer) error {
 	return s.mcp.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(in), Writer: nopCloser{out}})
 }
