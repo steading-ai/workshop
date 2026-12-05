@@ -194,6 +194,30 @@ var _ = Describe("version", Label("unit"), func() {
 				Expect(version.ForModule("github.com/steading-ai/workshop", base, consumer("(devel)", nil)).String()).To(Equal("v0.3.0+unknown"))
 			})
 
+			It("marks a consumer's build unknown when read fails or returns nothing, or the main module has no path", func() {
+				calls := 0
+				counted := func() (*debug.BuildInfo, bool) { calls++; return &debug.BuildInfo{}, false }
+				Expect(version.MainModuleFrom(base, counted).String()).To(Equal("v0.3.0+unknown"))
+				Expect(calls).To(Equal(1), "build information is read once")
+				Expect(version.MainModuleFrom(base, func() (*debug.BuildInfo, bool) { return nil, true }).String()).To(Equal("v0.3.0+unknown"))
+				noPath := func() (*debug.BuildInfo, bool) {
+					return &debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "abc"}}}, true
+				}
+				Expect(version.MainModuleFrom(base, noPath).String()).To(Equal("v0.3.0+unknown"))
+				Expect(version.ForModule("", base, noPath).String()).To(Equal("v0.3.0+unknown"))
+			})
+
+			It("marks a named dependency that is replaced, or at another version, unknown", func() {
+				replaced := func() (*debug.BuildInfo, bool) {
+					return &debug.BuildInfo{
+						Main: debug.Module{Path: "example.com/consumer"},
+						Deps: []*debug.Module{{Path: "example.com/lib", Version: "v0.3.0", Replace: &debug.Module{Path: "../lib"}}},
+					}, true
+				}
+				Expect(version.ForModule("example.com/lib", base, replaced).String()).To(Equal("v0.3.0+unknown"))
+				Expect(version.ForModule("github.com/steading-ai/workshop", version.Version{Major: 9}, consumer("(devel)", nil)).String()).To(Equal("v9.0.0+unknown"))
+			})
+
 			It("keeps WithBuildInfoFrom about Workshop, never the consumer's commit", func() {
 				v := version.WithBuildInfoFrom(base, consumer("(devel)", map[string]string{"vcs.revision": "abc"}))
 				Expect(v.String()).To(Equal("v0.3.0+unknown"))

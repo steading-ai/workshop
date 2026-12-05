@@ -110,7 +110,8 @@ func WithBuildInfo(base Version) Version {
 }
 
 // WithBuildInfoFrom stamps base with the build information read returns,
-// about the module this package belongs to: ForModule for Workshop.
+// about the module that contains this package: ForModule, with the module
+// matched as a prefix of this package's import path.
 func WithBuildInfoFrom(base Version, read func() (*debug.BuildInfo, bool)) Version {
 	return stamp(base, read, owns)
 }
@@ -123,11 +124,13 @@ func MainModule(base Version) Version {
 }
 
 // MainModuleFrom stamps base with the build information read returns,
-// about the binary's main module. See ForModule.
+// about the binary's main module, whatever it is. A binary without build
+// information, or whose main module has no path, gets "unknown". See
+// ForModule.
 func MainModuleFrom(base Version, read func() (*debug.BuildInfo, bool)) Version {
 	info, ok := read()
 	if !ok || info == nil {
-		return stamp(base, read, func(string) bool { return false })
+		return unknown(base)
 	}
 	return ForModule(info.Main.Path, base, func() (*debug.BuildInfo, bool) { return info, true })
 }
@@ -146,12 +149,18 @@ func MainModuleFrom(base Version, read func() (*debug.BuildInfo, bool)) Version 
 // When it is a dependency, the binary's VCS information describes another
 // module, so it is never used: a dependency at exactly base, not replaced,
 // is a release build; anything else, a replacement or another version,
-// gets "unknown".
+// gets "unknown". An empty modulePath matches no module.
 func ForModule(modulePath string, base Version, read func() (*debug.BuildInfo, bool)) Version {
 	return stamp(base, read, func(p string) bool { return p != "" && p == modulePath })
 }
 
-// stamp is ForModule for the module that is reports true for.
+// unknown is base with the build metadata "unknown".
+func unknown(base Version) Version {
+	base.Build = "unknown"
+	return base
+}
+
+// stamp applies ForModule's rules to the module that is reports true for.
 func stamp(base Version, read func() (*debug.BuildInfo, bool), is func(modulePath string) bool) Version {
 	base.Build = ""
 	info, ok := read()
