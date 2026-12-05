@@ -153,6 +153,53 @@ var _ = Describe("version", Label("unit"), func() {
 			})
 		})
 
+		Describe("a consumer's own module", func() {
+			consumer := func(mainVersion string, settings map[string]string) func() (*debug.BuildInfo, bool) {
+				return func() (*debug.BuildInfo, bool) {
+					bi := &debug.BuildInfo{
+						Main: debug.Module{Path: "example.com/consumer", Version: mainVersion},
+						Deps: []*debug.Module{{Path: "github.com/steading-ai/workshop", Version: "v9.9.9"}},
+					}
+					for k, v := range settings {
+						bi.Settings = append(bi.Settings, debug.BuildSetting{Key: k, Value: v})
+					}
+					return bi, true
+				}
+			}
+
+			It("leaves the consumer's release build without metadata", func() {
+				Expect(version.MainModuleFrom(base, consumer("v0.3.0", map[string]string{"vcs.modified": "false"})).String()).To(Equal("v0.3.0"))
+				Expect(version.ForModule("example.com/consumer", base, consumer("v0.3.0", nil)).String()).To(Equal("v0.3.0"))
+			})
+
+			It("stamps the consumer's development build with its own commit", func() {
+				v := version.MainModuleFrom(base, consumer("(devel)", map[string]string{
+					"vcs.revision": "0123456789abcdef0123", "vcs.time": "2026-12-02T10:00:00Z", "vcs.modified": "false",
+				}))
+				Expect(v.String()).To(Equal("v0.3.0+20261202T100000Z.g0123456789ab"))
+			})
+
+			It("marks the consumer's modified tree dirty", func() {
+				v := version.MainModuleFrom(base, consumer("v0.3.0", map[string]string{"vcs.revision": "abc", "vcs.modified": "true"}))
+				Expect(v.String()).To(Equal("v0.3.0+gabc.dirty"))
+			})
+
+			It("marks a consumer's build without VCS information unknown", func() {
+				Expect(version.MainModuleFrom(base, consumer("(devel)", nil)).String()).To(Equal("v0.3.0+unknown"))
+				Expect(version.MainModuleFrom(base, func() (*debug.BuildInfo, bool) { return nil, false }).String()).To(Equal("v0.3.0+unknown"))
+			})
+
+			It("treats a named module that is only a dependency as WithBuildInfoFrom does", func() {
+				Expect(version.ForModule("github.com/steading-ai/workshop", version.Version{Major: 9, Minor: 9, Patch: 9}, consumer("(devel)", nil)).String()).To(Equal("v9.9.9"))
+				Expect(version.ForModule("github.com/steading-ai/workshop", base, consumer("(devel)", nil)).String()).To(Equal("v0.3.0+unknown"))
+			})
+
+			It("keeps WithBuildInfoFrom about Workshop, never the consumer's commit", func() {
+				v := version.WithBuildInfoFrom(base, consumer("(devel)", map[string]string{"vcs.revision": "abc"}))
+				Expect(v.String()).To(Equal("v0.3.0+unknown"))
+			})
+		})
+
 		It("produces metadata that Parse accepts", func() {
 			v := version.WithBuildInfoFrom(base, info("(devel)", map[string]string{
 				"vcs.revision": "0123456789abcdef0123", "vcs.time": "2026-12-02T10:00:00Z", "vcs.modified": "true",

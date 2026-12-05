@@ -110,7 +110,30 @@ func WithBuildInfo(base Version) Version {
 }
 
 // WithBuildInfoFrom stamps base with the build information read returns,
-// about the module this package belongs to.
+// about the module this package belongs to: ForModule for Workshop.
+func WithBuildInfoFrom(base Version, read func() (*debug.BuildInfo, bool)) Version {
+	return stamp(base, read, owns)
+}
+
+// MainModule stamps base with the running binary's build information about
+// its main module: a consumer's binary reports its own version and commit
+// with it. See ForModule.
+func MainModule(base Version) Version {
+	return MainModuleFrom(base, debug.ReadBuildInfo)
+}
+
+// MainModuleFrom stamps base with the build information read returns,
+// about the binary's main module. See ForModule.
+func MainModuleFrom(base Version, read func() (*debug.BuildInfo, bool)) Version {
+	info, ok := read()
+	if !ok || info == nil {
+		return stamp(base, read, func(string) bool { return false })
+	}
+	return ForModule(info.Main.Path, base, func() (*debug.BuildInfo, bool) { return info, true })
+}
+
+// ForModule stamps base with the build information read returns, about
+// the module at modulePath.
 //
 // When that module is the binary's main module:
 //
@@ -124,16 +147,21 @@ func WithBuildInfo(base Version) Version {
 // module, so it is never used: a dependency at exactly base, not replaced,
 // is a release build; anything else, a replacement or another version,
 // gets "unknown".
-func WithBuildInfoFrom(base Version, read func() (*debug.BuildInfo, bool)) Version {
+func ForModule(modulePath string, base Version, read func() (*debug.BuildInfo, bool)) Version {
+	return stamp(base, read, func(p string) bool { return p != "" && p == modulePath })
+}
+
+// stamp is ForModule for the module that is reports true for.
+func stamp(base Version, read func() (*debug.BuildInfo, bool), is func(modulePath string) bool) Version {
 	base.Build = ""
 	info, ok := read()
 	if !ok || info == nil {
 		base.Build = "unknown"
 		return base
 	}
-	if !owns(info.Main.Path) {
+	if !is(info.Main.Path) {
 		for _, dep := range info.Deps {
-			if dep != nil && owns(dep.Path) && dep.Replace == nil && dep.Version == base.String() {
+			if dep != nil && is(dep.Path) && dep.Replace == nil && dep.Version == base.String() {
 				return base
 			}
 		}
