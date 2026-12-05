@@ -119,6 +119,25 @@ var _ = Describe("each rule, against a probe that breaks it", Label("unit"), fun
 		Expect(out).NotTo(ContainSubstring("internal/store/store.go"))
 	}, NodeTimeout(5*60e9))
 
+	It("store-boundary: allows the SDK in the paths store_sdk_also names", func(ctx SpecContext) {
+		out := lintProbe(ctx, "store-boundary", gkf.Vars{"store_package": "example.test/probe/internal/store", "store_sdk_also": "internal/other/**"}, "github.com/aws/aws-sdk-go-v2/service/dynamodb")
+		Expect(out).NotTo(ContainSubstring("internal/other/other.go"))
+		Expect(out).To(ContainSubstring("internal/types/types.go"))
+		Expect(out).To(ContainSubstring("only example.test/probe/internal/store and internal/other/** may use"))
+	}, NodeTimeout(5*60e9))
+
+	It("store-boundary: excludes each store_sdk_also glob, and nothing more without one", func() {
+		store := gkf.Vars{"store_package": "example.test/probe/internal/store"}
+		Expect(strings.Count(render(component("lint"), ".golangci.base.yml", store), `"!${base-path}/`)).To(Equal(1))
+		store["store_sdk_also"] = "internal/adapters/**,internal/shim/**"
+		base := render(component("lint"), ".golangci.base.yml", store)
+		Expect(base).To(ContainSubstring(`- "!${base-path}/internal/store/**"`))
+		Expect(base).To(ContainSubstring(`- "!${base-path}/internal/adapters/**"`))
+		Expect(base).To(ContainSubstring(`- "!${base-path}/internal/shim/**"`))
+		_, err := component("lint").Resolve(gkf.Vars{"store_sdk_also": "../elsewhere/**"})
+		Expect(err).To(MatchError(ContainSubstring("store_sdk_also")))
+	})
+
 	It("store-boundary: is off when store_package is empty", func() {
 		Expect(render(component("lint"), ".golangci.base.yml", nil)).NotTo(ContainSubstring("store-boundary"))
 	})

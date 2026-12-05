@@ -34,6 +34,10 @@ var (
 	importPaths        = regexp.MustCompile(`[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*(,[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*)*`)
 	relDir             = regexp.MustCompile(`[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*`)
 	importPath         = regexp.MustCompile(`[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*`)
+	// optionalPathGlobs is comma-separated path globs relative to a
+	// directory, or nothing. No segment starts with a dot, so none climbs
+	// out of the directory.
+	optionalPathGlobs = regexp.MustCompile(`([A-Za-z0-9_*-][A-Za-z0-9_.*-]*(/[A-Za-z0-9_*-][A-Za-z0-9_.*-]*)*(,[A-Za-z0-9_*-][A-Za-z0-9_.*-]*(/[A-Za-z0-9_*-][A-Za-z0-9_.*-]*)*)*)?`)
 	// shellCommand is a command placed in a TOML string as it is, so it
 	// can't hold what TOML would need escaped.
 	shellCommand = regexp.MustCompile(`[^"\\\n]+`)
@@ -110,6 +114,7 @@ func Steading() gkf.Foundation {
 					{Name: "store_package", Pattern: optionalImportPath, Usage: "the import path of the only package that may use the database SDK, such as github.com/steading-ai/thresh/internal/store; empty turns the store-boundary rule off"},
 					{Name: "store_dir", Default: "internal/store", Pattern: relDir, Usage: "store_package's directory, relative to go.mod's"},
 					{Name: "store_sdk_imports", Default: "github.com/aws/aws-sdk-go-v2/service/dynamodb", Pattern: importPaths, Usage: "the comma-separated import paths, each with its subpackages, that only store_package may use"},
+					{Name: "store_sdk_also", Pattern: optionalPathGlobs, Usage: "comma-separated file globs, relative to go.mod's directory, such as internal/adapters/**, where store_sdk_imports are allowed too; empty allows them only in store_dir"},
 				},
 				Requires: []string{"checks"},
 			},

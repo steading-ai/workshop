@@ -44,17 +44,23 @@ linters:
             - pkg: testing$
               desc: specs use Ginkgo and Gomega; only a *_suite_test.go bootstrap or a fuzz_test.go imports testing
 {{- if .store_package}}
-        # Only the store package calls the database.
+        # Only the store package calls the database, and the paths
+        # store_sdk_also names.
         store-boundary:
           files:
             - $all
             - "!${base-path}/{{.store_dir}}/**"
+{{- if .store_sdk_also}}
+{{- range split "," .store_sdk_also}}
+            - "!${base-path}/{{.}}"
+{{- end}}
+{{- end}}
           deny:
 {{- range split "," .store_sdk_imports}}
             - pkg: {{.}}$
-              desc: only {{$.store_package}} may use {{.}}
+              desc: only {{$.store_package}}{{if $.store_sdk_also}} and {{$.store_sdk_also}}{{end}} may use {{.}}
             - pkg: {{.}}/
-              desc: only {{$.store_package}} may use {{.}}
+              desc: only {{$.store_package}}{{if $.store_sdk_also}} and {{$.store_sdk_also}}{{end}} may use {{.}}
 {{- end}}
 {{- end}}
 
