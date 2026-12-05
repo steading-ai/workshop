@@ -23,3 +23,9 @@ run = ["buf", "generate", "--template", "internal/testdata/buf.gen.yaml"]
 [[generator]]
 name = "surface-images"
 run = ["sh", "-c", "buf build internal/testdata -o cmd/protoc-gen-surface/testdata/example.binpb && buf build cmd/protoc-gen-surface/testdata/refusals -o cmd/protoc-gen-surface/testdata/refusals.binpb"]
+
+# The foundation's .mise/mise.lock, from the entries mise.lock holds for
+# the tools the foundation pins.
+[[generator]]
+name = "foundation-lock"
+run = ["go", "run", "./internal/tools/foundationlock"]

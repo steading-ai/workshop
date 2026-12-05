@@ -59,10 +59,11 @@ func Steading() gkf.Foundation {
 			},
 			{
 				Name:    "tools",
-				Summary: "mise pins for go, buf, golangci-lint, hk and rumdl",
+				Summary: "mise pins for go, buf, golangci-lint, hk and rumdl, and their lock",
 				Files:   sub("tools"),
 				Entries: []gkf.Entry{
 					{Path: ".mise/config.toml", Source: "mise.toml", Class: gkf.Managed},
+					{Path: ".mise/mise.lock", Source: "mise.lock", Class: gkf.Managed},
 				},
 				// The defaults are Workshop's own pins in its mise.toml, which a
 				// unit spec keeps in step.
