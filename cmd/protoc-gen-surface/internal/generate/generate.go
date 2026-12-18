@@ -285,6 +285,9 @@ func (g *generator) inputs(f *protogen.File, m *protogen.Method, sm *surface.Met
 			if fopts != nil && fopts.Positional != nil {
 				g.refuse(f, el, "is OUTPUT_ONLY, so it can't be positional %d", fopts.GetPositional())
 			}
+			if fopts.GetFlatten() {
+				g.refuse(f, el, "is OUTPUT_ONLY, so it can't be flattened")
+			}
 			continue
 		}
 		if fopts != nil && fopts.Positional != nil {
@@ -315,9 +318,11 @@ func (g *generator) inputs(f *protogen.File, m *protogen.Method, sm *surface.Met
 	}
 	seen := map[string]string{}
 	for _, fl := range sm.Flags {
+		if slices.Contains(surface.ReservedFlags, fl.Name) {
+			g.refuse(f, m.Input.Desc.FullName(), "gives field %s the flag --%s, which the CLI keeps for itself", fl.Field, fl.Name)
+		}
 		if other, ok := seen[fl.Name]; ok {
 			g.refuse(f, m.Input.Desc.FullName(), "gives two fields the flag --%s: %s and %s", fl.Name, other, fl.Field)
-			continue
 		}
 		seen[fl.Name] = fl.Field
 	}

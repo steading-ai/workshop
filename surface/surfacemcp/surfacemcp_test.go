@@ -65,7 +65,7 @@ var _ = Describe("Tools", Label("unit"), func() {
 		for _, t := range ts {
 			names = append(names, t.Def.Name)
 		}
-		Expect(names).To(Equal([]string{"get_thing", "list_things", "create_thing", "update_thing", "delete_thing", "tag_thing", "watch_thing"}))
+		Expect(names).To(Equal([]string{"get_thing", "list_things", "create_thing", "update_thing", "delete_thing", "tag_thing", "update_thing_tag", "watch_thing"}))
 	})
 
 	It("takes a flattened field as the nested message the request holds", func() {
@@ -311,7 +311,7 @@ var _ = Describe("The override hook", Label("unit"), func() {
 		replaced := mcpserver.Tool{Def: &mcp.Tool{Name: "get_thing", InputSchema: json.RawMessage(`{"type":"object"}`)}, Handler: stub(`{"replaced":true}`)}
 		added := mcpserver.Tool{Def: &mcp.Tool{Name: "explain_things", InputSchema: json.RawMessage(`{"type":"object"}`)}, Handler: stub(`{"added":true}`)}
 		ts := tools(examplev1.ThingServiceSurface, svc, surfacemcp.Replace("get_thing", replaced), surfacemcp.Add(added))
-		Expect(ts).To(HaveLen(8))
+		Expect(ts).To(HaveLen(9))
 		text, _ := callTool(ts["get_thing"], `{}`)
 		Expect(text).To(Equal(`{"replaced":true}`))
 		Expect(ts["explain_things"].Def.Name).To(Equal("explain_things"))

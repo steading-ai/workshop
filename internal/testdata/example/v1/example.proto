@@ -53,6 +53,11 @@ service ThingService {
     option idempotency_level = IDEMPOTENT;
   }
 
+  // UpdateThingTag changes the fields of a tag that update_mask names.
+  rpc UpdateThingTag(UpdateThingTagRequest) returns (UpdateThingTagResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
   // WatchThing streams a thing's changes as they happen.
   rpc WatchThing(WatchThingRequest) returns (stream WatchThingResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -276,6 +281,29 @@ message ThingTag {
 
 // TagThingResponse holds the tag added.
 message TagThingResponse {
+  // tag is the tag as stored.
+  ThingTag tag = 1;
+}
+
+// UpdateThingTagRequest says which fields of a tag to change.
+message UpdateThingTagRequest {
+  // tag_id identifies the tag.
+  string tag_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (steading.surface.v1.field).positional = 0
+  ];
+  // tag holds the new values of the fields update_mask names.
+  ThingTag tag = 2 [(steading.surface.v1.field).flatten = true];
+  // update_mask names the fields of tag to change; the runtimes derive it
+  // from the fields given when omitted.
+  google.protobuf.FieldMask update_mask = 3;
+  // request_id makes the call idempotent; the runtimes mint one when
+  // omitted.
+  string request_id = 4;
+}
+
+// UpdateThingTagResponse holds the changed tag.
+message UpdateThingTagResponse {
   // tag is the tag as stored.
   ThingTag tag = 1;
 }

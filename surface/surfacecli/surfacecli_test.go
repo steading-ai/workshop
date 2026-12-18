@@ -240,6 +240,19 @@ var _ = Describe("Build", Label("unit"), func() {
 		Expect(got.GetTag().GetColor()).To(Equal("red"))
 	})
 
+	It("derives an update's mask from a flattened resource's flags, and refuses an update that names no field", func(ctx SpecContext) {
+		r := run(ctx, "thing-tag", "update", "g1", "--color", "blue")
+		Expect(r.code).To(Equal(cli.ExitOK), r.stderr)
+		got := svc.Last("UpdateThingTag").(*examplev1.UpdateThingTagRequest)
+		Expect(got.GetTag().GetColor()).To(Equal("blue"))
+		Expect(got.GetUpdateMask().GetPaths()).To(Equal([]string{"color"}))
+
+		r = run(ctx, "thing-tag", "update", "g2")
+		Expect(r.code).To(Equal(cli.ExitUsage))
+		Expect(r.stderr).To(ContainSubstring("names no field to change"))
+		Expect(svc.Last("UpdateThingTag").(*examplev1.UpdateThingTagRequest).GetTagId()).To(Equal("g1"), "nothing was sent")
+	})
+
 	It("names a flattened field's flag when a required subfield is missing", func(ctx SpecContext) {
 		r := run(ctx, "thing", "tag", "--thing-id", "t1")
 		Expect(r.code).To(Equal(cli.ExitUsage))

@@ -158,6 +158,10 @@ const (
 	FlagJSON FlagType = "json"
 )
 
+// ReservedFlags names the flags the CLI runtime defines itself, at its root
+// or on every command, which no request field's flag may take.
+var ReservedFlags = []string{"output", "quiet", "address", "token", "file", "schema", "help"}
+
 // Flag is one request field given as a CLI flag.
 type Flag struct {
 	// Name is the flag's name without dashes: the field's name with

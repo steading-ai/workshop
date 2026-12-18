@@ -66,8 +66,8 @@ import (
 var interrupts = []os.Signal{os.Interrupt}
 
 // Reserved names the root flags a generated command may not define, and
-// the flags every generated command adds itself.
-var Reserved = []string{"output", "quiet", "address", "token", "file", "schema", "help"}
+// the flags every generated command adds itself: surface.ReservedFlags.
+var Reserved = surface.ReservedFlags
 
 // Deps is what the commands call services with.
 type Deps struct {
@@ -429,7 +429,7 @@ func set(obj map[string]json.RawMessage, field string, raw json.RawMessage) erro
 	inner := map[string]json.RawMessage{}
 	if prev, ok := obj[parent]; ok && string(prev) != "null" {
 		if err := json.Unmarshal(prev, &inner); err != nil || inner == nil {
-			return fmt.Errorf("the request's %s isn't a JSON object", parent)
+			return fmt.Errorf("--file gives %s, which this flag sets a field of, as something other than a JSON object", parent)
 		}
 	}
 	if err := set(inner, sub, raw); err != nil {
