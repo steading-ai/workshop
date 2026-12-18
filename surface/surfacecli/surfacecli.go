@@ -19,8 +19,8 @@
 // the command prints with its result and, when the call fails, adds to the
 // JSON error, so the caller can retry with --request-id
 // (docs/adr/0002-api-conventions.md). An update request with no
-// update_mask gets one naming the fields of the resource the command line
-// or the hook gave. --schema prints the request's JSON Schema and sends
+// update_mask, whose method describes one (surface.UpdateMask), gets one
+// naming the fields of the resource the command line or the hook gave. --schema prints the request's JSON Schema and sends
 // nothing.
 //
 // A mistake in the command line ends the command with status 2 before

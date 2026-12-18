@@ -112,8 +112,9 @@ type PageSize struct {
 
 // UpdateMask describes an Update method's field mask, in the shape of
 // AIP-134 (https://google.aip.dev/134): an Update<Resource> method whose
-// request has a google.protobuf.FieldMask update_mask and exactly one field
-// of message type <Resource> from the request's own package.
+// request has a google.protobuf.FieldMask update_mask that isn't deprecated
+// and exactly one field of message type <Resource> from the request's own
+// package.
 type UpdateMask struct {
 	// Field is the mask's field, update_mask.
 	Field string
