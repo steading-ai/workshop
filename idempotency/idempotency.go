@@ -3,8 +3,8 @@
 // docs/adr/0002-api-conventions.md).
 //
 // A receipt is keyed by the caller's principal, the procedure and the
-// request's request_id, and holds a SHA-256 hash of the request and the
-// response's bytes. A repeat with the same hash gets the stored response;
+// request's request_id, and holds a hash of the request, SHA-256 or with
+// WithHashKey an HMAC, and the response's bytes. A repeat with the same hash gets the stored response;
 // one with a different hash is refused as key_reused. Scoping by principal
 // keeps one caller from replaying another's response.
 //
@@ -29,7 +29,9 @@ package idempotency
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
+	"hash"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -44,7 +46,8 @@ type Key struct {
 
 // Receipt is what a Store holds for a Key.
 type Receipt struct {
-	// Hash is the request's Hash.
+	// Hash is the request's Hash, or its KeyedHash under the
+	// interceptor's hash key.
 	Hash [32]byte
 	// Response is the response's deterministic protobuf encoding.
 	Response []byte
@@ -72,17 +75,34 @@ type Store interface {
 // Hash returns the SHA-256 of the procedure name and the request's
 // deterministic protobuf encoding.
 func Hash(procedure string, req proto.Message) [32]byte {
+	return sum(sha256.New(), procedure, encode(req))
+}
+
+// KeyedHash returns the HMAC-SHA-256, under key, of what Hash hashes. A
+// reader of a receipt who doesn't hold key can't confirm a guess at a
+// field of the request, a secret among them, by hashing candidates, as an
+// unkeyed Hash lets them (WithHashKey).
+func KeyedHash(key []byte, procedure string, req proto.Message) [32]byte {
+	return sum(hmac.New(sha256.New, key), procedure, encode(req))
+}
+
+// encode is req's deterministic protobuf encoding.
+func encode(req proto.Message) []byte {
 	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(req)
 	if err != nil {
 		// A message that decoded from the wire re-encodes; failing here
 		// is a broken message type.
 		panic("idempotency: marshal request: " + err.Error())
 	}
-	h := sha256.New()
+	return data
+}
+
+// sum is h of the procedure name and a request's encoding data.
+func sum(h hash.Hash, procedure string, data []byte) [32]byte {
 	h.Write([]byte(procedure))
 	h.Write([]byte{0})
 	h.Write(data)
-	var sum [32]byte
-	h.Sum(sum[:0])
-	return sum
+	var out [32]byte
+	h.Sum(out[:0])
+	return out
 }

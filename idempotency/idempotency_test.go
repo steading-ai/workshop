@@ -12,6 +12,13 @@ import (
 	"github.com/steading-ai/workshop/idempotency"
 	"github.com/steading-ai/workshop/idempotency/storetest"
 	examplev1 "github.com/steading-ai/workshop/internal/testdata/example/v1"
+	"google.golang.org/genproto/googleapis/api/annotations"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 var _ = Describe("Hash", Label("unit"), func() {
@@ -32,6 +39,70 @@ var _ = Describe("Hash", Label("unit"), func() {
 		Expect(idempotency.Hash("/x.v1.S/Create", req)).NotTo(Equal(idempotency.Hash("/x.v1.S/Create", other)))
 	})
 })
+
+var _ = Describe("KeyedHash", Label("unit"), func() {
+	const procedure = "/x.v1.S/CreateSecret"
+	// secret is a CreateSecretRequest with value in its INPUT_ONLY field.
+	desc := secretRequest()
+	secret := func(value string) proto.Message {
+		m := dynamicpb.NewMessage(desc)
+		m.Set(desc.Fields().ByName("request_id"), protoreflect.ValueOfString("k"))
+		m.Set(desc.Fields().ByName("value"), protoreflect.ValueOfString(value))
+		return m
+	}
+
+	It("is the same for equal requests under one key", func() {
+		Expect(idempotency.KeyedHash([]byte("key"), procedure, secret("hunter2"))).To(Equal(idempotency.KeyedHash([]byte("key"), procedure, secret("hunter2"))))
+	})
+
+	It("differs between requests that differ only in an INPUT_ONLY field", func() {
+		Expect(idempotency.KeyedHash([]byte("key"), procedure, secret("hunter2"))).NotTo(Equal(idempotency.KeyedHash([]byte("key"), procedure, secret("hunter3"))))
+	})
+
+	It("differs from the unkeyed hash, and between keys, so a reader without the key can't confirm a guess", func() {
+		keyed := idempotency.KeyedHash([]byte("key"), procedure, secret("hunter2"))
+		Expect(keyed).NotTo(Equal(idempotency.Hash(procedure, secret("hunter2"))))
+		Expect(keyed).NotTo(Equal(idempotency.KeyedHash([]byte("other"), procedure, secret("hunter2"))))
+	})
+
+	It("differs between procedures", func() {
+		Expect(idempotency.KeyedHash([]byte("key"), procedure, secret("v"))).NotTo(Equal(idempotency.KeyedHash([]byte("key"), "/x.v1.S/UpdateSecret", secret("v"))))
+	})
+})
+
+var _ = Describe("WithHashKey", Label("unit"), func() {
+	It("refuses an empty key, current or previous, when the interceptor is built", func() {
+		principal := func(context.Context) string { return "p" }
+		Expect(func() { idempotency.Interceptor(nil, principal, idempotency.WithHashKey(nil)) }).To(PanicWith(ContainSubstring("non-empty keys")))
+		Expect(func() { idempotency.Interceptor(nil, principal, idempotency.WithHashKey([]byte("k"), []byte{})) }).To(PanicWith(ContainSubstring("non-empty keys")))
+	})
+})
+
+// secretRequest is a message with a request_id and a value marked
+// INPUT_ONLY, as a request carrying a secret has.
+func secretRequest() protoreflect.MessageDescriptor {
+	GinkgoHelper()
+	inputOnly := &descriptorpb.FieldOptions{}
+	proto.SetExtension(inputOnly, annotations.E_FieldBehavior, []annotations.FieldBehavior{annotations.FieldBehavior_INPUT_ONLY})
+	f, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
+		Name:       proto.String("idempotency_secret_test.proto"),
+		Package:    proto.String("idempotencytest.v1"),
+		Syntax:     proto.String("proto3"),
+		Dependency: []string{"google/api/field_behavior.proto"},
+		MessageType: []*descriptorpb.DescriptorProto{{
+			Name: proto.String("CreateSecretRequest"),
+			Field: []*descriptorpb.FieldDescriptorProto{
+				{Name: proto.String("request_id"), Number: proto.Int32(1), Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), JsonName: proto.String("requestId")},
+				{Name: proto.String("value"), Number: proto.Int32(2), Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), JsonName: proto.String("value"), Options: inputOnly},
+			},
+		}},
+	}, protoregistry.GlobalFiles)
+	Expect(err).NotTo(HaveOccurred())
+	md := f.Messages().ByName("CreateSecretRequest")
+	behavior := proto.GetExtension(md.Fields().ByName("value").Options(), annotations.E_FieldBehavior).([]annotations.FieldBehavior)
+	Expect(behavior).To(ConsistOf(annotations.FieldBehavior_INPUT_ONLY))
+	return md
+}
 
 var _ = Describe("ReceiptFor", Label("unit"), func() {
 	It("reports no receipt outside the interceptor", func() {

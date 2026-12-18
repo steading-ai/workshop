@@ -118,127 +118,217 @@ func Describe(name string, labels ginkgo.Labels, setup func(ctx context.Context)
 			})
 		})
 
-		ginkgo.Describe("the interceptor in front of the store", func() {
-			var (
-				svc    *service
-				client *connect.Client
-			)
+		for _, mode := range modes {
+			ginkgo.Describe("the interceptor in front of the store, "+mode.name, func() {
+				var (
+					svc    *service
+					client *connect.Client
+				)
 
-			ginkgo.BeforeEach(func() {
-				svc = &service{subject: s}
-				principal := func(ctx context.Context) string {
-					info, _ := connect.CallInfoForServerContext(ctx)
-					return info.RequestHeader().Get(principalHeader)
+				ginkgo.BeforeEach(func() {
+					svc = &service{subject: s}
+					client = svc.client(mode.opts...)
+				})
+
+				create := func(ctx context.Context, principal string, req *examplev1.CreateThingRequest) (*examplev1.CreateThingResponse, error) {
+					return call(ctx, client, principal, req)
 				}
-				server := connect.NewServer(idempotency.Interceptor(s.Store, principal))
-				server.Register(connect.Method{Spec: createSpec(), Handler: svc.create})
-				client = connect.NewClient(connectinprocess.New(server))
+
+				ginkgo.It("answers a repeat from the receipt without repeating the work", func(ctx ginkgo.SpecContext) {
+					req := request(unique())
+					first, err := create(ctx, "p", req)
+					gomega.Expect(err).NotTo(gomega.HaveOccurred())
+					again, err := create(ctx, "p", req)
+					gomega.Expect(err).NotTo(gomega.HaveOccurred())
+					gomega.Expect(proto.Equal(first, again)).To(gomega.BeTrue())
+					gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(1))
+				})
+
+				ginkgo.It("refuses a changed request under a reused key as key_reused", func(ctx ginkgo.SpecContext) {
+					req := request(unique())
+					_, err := create(ctx, "p", req)
+					gomega.Expect(err).NotTo(gomega.HaveOccurred())
+					changed := proto.CloneOf(req)
+					changed.Thing.Size = 7
+					_, err = create(ctx, "p", changed)
+					gomega.Expect(connect.CodeOf(err)).To(gomega.Equal(connect.CodeAlreadyExists))
+					reason, _ := rpcerror.Reason(err)
+					gomega.Expect(reason).To(gomega.Equal("key_reused"))
+					gomega.Expect(rpcerror.Detail(err).GetNextStep()).To(gomega.ContainSubstring("send a new request_id"))
+					gomega.Expect(err.Error()).NotTo(gomega.ContainSubstring(req.GetRequestId()))
+				})
+
+				ginkgo.It("does the work of 20 concurrent calls with one key once, and answers all 20 alike", func(ctx ginkgo.SpecContext) {
+					req := request(unique())
+					const n = 20
+					responses := make([][]byte, n)
+					errs := make([]error, n)
+					var wg sync.WaitGroup
+					for i := range n {
+						wg.Go(func() {
+							res, err := create(ctx, "p", req)
+							errs[i] = err
+							responses[i], _ = proto.MarshalOptions{Deterministic: true}.Marshal(res)
+						})
+					}
+					wg.Wait()
+					for i := range n {
+						gomega.Expect(errs[i]).NotTo(gomega.HaveOccurred(), "call %d", i)
+						gomega.Expect(responses[i]).To(gomega.Equal(responses[0]), "call %d", i)
+					}
+					gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(1))
+				})
+
+				ginkgo.It("runs the work again, under its own receipt, for the same key from another principal", func(ctx ginkgo.SpecContext) {
+					req := request(unique())
+					fromP, err := create(ctx, "p", req)
+					gomega.Expect(err).NotTo(gomega.HaveOccurred())
+					fromQ, err := create(ctx, "q", req)
+					gomega.Expect(err).NotTo(gomega.HaveOccurred())
+					gomega.Expect(fromQ.GetThing().GetThingId()).NotTo(gomega.Equal(fromP.GetThing().GetThingId()))
+					gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(2))
+					again, err := create(ctx, "q", req)
+					gomega.Expect(err).NotTo(gomega.HaveOccurred())
+					gomega.Expect(proto.Equal(again, fromQ)).To(gomega.BeTrue())
+				})
+
+				ginkgo.It("leaves no receipt when the handler's transaction fails, so a retry does the work", func(ctx ginkgo.SpecContext) {
+					req := request(unique())
+					svc.failNext.Store(true)
+					_, err := create(ctx, "p", req)
+					gomega.Expect(err).To(gomega.HaveOccurred())
+					_, ok, err := s.Store.Lookup(ctx, idempotency.Key{Principal: "p", Procedure: createSpec().Procedure, RequestID: req.GetRequestId()})
+					gomega.Expect(err).NotTo(gomega.HaveOccurred())
+					gomega.Expect(ok).To(gomega.BeFalse())
+					_, err = create(ctx, "p", req)
+					gomega.Expect(err).NotTo(gomega.HaveOccurred())
+					gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(1))
+				})
+
+				ginkgo.It("passes a request with no request_id through, doing the work each time", func(ctx ginkgo.SpecContext) {
+					req := request(unique())
+					req.RequestId = ""
+					for range 2 {
+						_, err := create(ctx, "p", req)
+						gomega.Expect(err).NotTo(gomega.HaveOccurred())
+					}
+					gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(2))
+				})
+
+				ginkgo.It("fails a handler that succeeds without committing a receipt", func(ctx ginkgo.SpecContext) {
+					req := request(unique())
+					svc.skipReceipt.Store(true)
+					_, err := create(ctx, "p", req)
+					gomega.Expect(connect.CodeOf(err)).To(gomega.Equal(connect.CodeInternal))
+				})
+
+				ginkgo.It("refuses a request_id from a call with no principal", func(ctx ginkgo.SpecContext) {
+					_, err := create(ctx, "", request(unique()))
+					gomega.Expect(connect.CodeOf(err)).To(gomega.Equal(connect.CodeUnauthenticated))
+				})
 			})
+		}
 
-			create := func(ctx context.Context, principal string, req *examplev1.CreateThingRequest) (*examplev1.CreateThingResponse, error) {
-				ctx, info := connect.NewClientContext(ctx)
-				if principal != "" {
-					info.RequestHeader().Set(principalHeader, principal)
+		ginkgo.Describe("the interceptor as its hash key changes", func() {
+			var svc *service
+			ginkgo.BeforeEach(func() { svc = &service{subject: s} })
+
+			// across sends a request through a server with before, then
+			// the same request again through one with after.
+			across := func(ctx context.Context, before, after []idempotency.Option) (*examplev1.CreateThingRequest, *examplev1.CreateThingResponse, *examplev1.CreateThingResponse, error) {
+				req := request(unique())
+				first, err := call(ctx, svc.client(before...), "p", req)
+				gomega.Expect(err).NotTo(gomega.HaveOccurred())
+				again, err := call(ctx, svc.client(after...), "p", req)
+				return req, first, again, err
+			}
+			keyed := func(key string, previous ...string) []idempotency.Option {
+				var prev [][]byte
+				for _, p := range previous {
+					prev = append(prev, []byte(p))
 				}
-				res := &examplev1.CreateThingResponse{}
-				err := client.CallUnary(ctx, createSpec(), req, res)
-				return res, err
+				return []idempotency.Option{idempotency.WithHashKey([]byte(key), prev...)}
 			}
 
-			ginkgo.It("answers a repeat from the receipt without repeating the work", func(ctx ginkgo.SpecContext) {
+			ginkgo.It("writes the receipt with the request's hash under the key, never the unkeyed one", func(ctx ginkgo.SpecContext) {
 				req := request(unique())
-				first, err := create(ctx, "p", req)
+				_, err := call(ctx, svc.client(keyed("current", "old")...), "p", req)
 				gomega.Expect(err).NotTo(gomega.HaveOccurred())
-				again, err := create(ctx, "p", req)
+				r, ok, err := s.Store.Lookup(ctx, idempotency.Key{Principal: "p", Procedure: createSpec().Procedure, RequestID: req.GetRequestId()})
+				gomega.Expect(err).NotTo(gomega.HaveOccurred())
+				gomega.Expect(ok).To(gomega.BeTrue())
+				gomega.Expect(r.Hash).To(gomega.Equal(idempotency.KeyedHash([]byte("current"), createSpec().Procedure, req)))
+				gomega.Expect(r.Hash).NotTo(gomega.Equal(idempotency.Hash(createSpec().Procedure, req)))
+			})
+
+			ginkgo.It("answers a repeat whose receipt was hashed before the key was set", func(ctx ginkgo.SpecContext) {
+				req, first, again, err := across(ctx, nil, keyed("new"))
 				gomega.Expect(err).NotTo(gomega.HaveOccurred())
 				gomega.Expect(proto.Equal(first, again)).To(gomega.BeTrue())
 				gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(1))
 			})
 
-			ginkgo.It("refuses a changed request under a reused key as key_reused", func(ctx ginkgo.SpecContext) {
+			ginkgo.It("answers a repeat whose receipt was hashed under a previous key", func(ctx ginkgo.SpecContext) {
+				req, first, again, err := across(ctx, keyed("old"), keyed("new", "old"))
+				gomega.Expect(err).NotTo(gomega.HaveOccurred())
+				gomega.Expect(proto.Equal(first, again)).To(gomega.BeTrue())
+				gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(1))
+			})
+
+			ginkgo.It("refuses a changed request whose receipt was hashed under a previous key", func(ctx ginkgo.SpecContext) {
 				req := request(unique())
-				_, err := create(ctx, "p", req)
+				_, err := call(ctx, svc.client(keyed("old")...), "p", req)
 				gomega.Expect(err).NotTo(gomega.HaveOccurred())
 				changed := proto.CloneOf(req)
 				changed.Thing.Size = 7
-				_, err = create(ctx, "p", changed)
-				gomega.Expect(connect.CodeOf(err)).To(gomega.Equal(connect.CodeAlreadyExists))
+				_, err = call(ctx, svc.client(keyed("new", "old")...), "p", changed)
 				reason, _ := rpcerror.Reason(err)
 				gomega.Expect(reason).To(gomega.Equal("key_reused"))
-				gomega.Expect(rpcerror.Detail(err).GetNextStep()).To(gomega.ContainSubstring("send a new request_id"))
-				gomega.Expect(err.Error()).NotTo(gomega.ContainSubstring(req.GetRequestId()))
 			})
 
-			ginkgo.It("does the work of 20 concurrent calls with one key once, and answers all 20 alike", func(ctx ginkgo.SpecContext) {
-				req := request(unique())
-				const n = 20
-				responses := make([][]byte, n)
-				errs := make([]error, n)
-				var wg sync.WaitGroup
-				for i := range n {
-					wg.Go(func() {
-						res, err := create(ctx, "p", req)
-						errs[i] = err
-						responses[i], _ = proto.MarshalOptions{Deterministic: true}.Marshal(res)
-					})
-				}
-				wg.Wait()
-				for i := range n {
-					gomega.Expect(errs[i]).NotTo(gomega.HaveOccurred(), "call %d", i)
-					gomega.Expect(responses[i]).To(gomega.Equal(responses[0]), "call %d", i)
-				}
-				gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(1))
-			})
-
-			ginkgo.It("runs the work again, under its own receipt, for the same key from another principal", func(ctx ginkgo.SpecContext) {
-				req := request(unique())
-				fromP, err := create(ctx, "p", req)
-				gomega.Expect(err).NotTo(gomega.HaveOccurred())
-				fromQ, err := create(ctx, "q", req)
-				gomega.Expect(err).NotTo(gomega.HaveOccurred())
-				gomega.Expect(fromQ.GetThing().GetThingId()).NotTo(gomega.Equal(fromP.GetThing().GetThingId()))
-				gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(2))
-				again, err := create(ctx, "q", req)
-				gomega.Expect(err).NotTo(gomega.HaveOccurred())
-				gomega.Expect(proto.Equal(again, fromQ)).To(gomega.BeTrue())
-			})
-
-			ginkgo.It("leaves no receipt when the handler's transaction fails, so a retry does the work", func(ctx ginkgo.SpecContext) {
-				req := request(unique())
-				svc.failNext.Store(true)
-				_, err := create(ctx, "p", req)
-				gomega.Expect(err).To(gomega.HaveOccurred())
-				_, ok, err := s.Store.Lookup(ctx, idempotency.Key{Principal: "p", Procedure: createSpec().Procedure, RequestID: req.GetRequestId()})
-				gomega.Expect(err).NotTo(gomega.HaveOccurred())
-				gomega.Expect(ok).To(gomega.BeFalse())
-				_, err = create(ctx, "p", req)
-				gomega.Expect(err).NotTo(gomega.HaveOccurred())
-				gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(1))
-			})
-
-			ginkgo.It("passes a request with no request_id through, doing the work each time", func(ctx ginkgo.SpecContext) {
-				req := request(unique())
-				req.RequestId = ""
-				for range 2 {
-					_, err := create(ctx, "p", req)
-					gomega.Expect(err).NotTo(gomega.HaveOccurred())
-				}
-				gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(2))
-			})
-
-			ginkgo.It("fails a handler that succeeds without committing a receipt", func(ctx ginkgo.SpecContext) {
-				req := request(unique())
-				svc.skipReceipt.Store(true)
-				_, err := create(ctx, "p", req)
-				gomega.Expect(connect.CodeOf(err)).To(gomega.Equal(connect.CodeInternal))
-			})
-
-			ginkgo.It("refuses a request_id from a call with no principal", func(ctx ginkgo.SpecContext) {
-				_, err := create(ctx, "", request(unique()))
-				gomega.Expect(connect.CodeOf(err)).To(gomega.Equal(connect.CodeUnauthenticated))
+			ginkgo.It("refuses a repeat whose receipt was hashed under a key no longer held, saying it may be one", func(ctx ginkgo.SpecContext) {
+				req, _, _, err := across(ctx, keyed("old"), keyed("new"))
+				reason, _ := rpcerror.Reason(err)
+				gomega.Expect(reason).To(gomega.Equal("key_reused"))
+				gomega.Expect(err.Error()).To(gomega.ContainSubstring("hashed under a key this server no longer holds"))
+				gomega.Expect(s.Count(ctx, req.GetThing().GetTitle())).To(gomega.Equal(1), "the work isn't repeated")
 			})
 		})
 	})
+}
+
+// modes are the ways the interceptor specs run: hashing each request
+// with Hash, and under a key.
+var modes = []struct {
+	name string
+	opts []idempotency.Option
+}{
+	{"hashing each request", nil},
+	{"hashing each request under a key", []idempotency.Option{idempotency.WithHashKey([]byte("storetest key"))}},
+}
+
+// client calls a server running s's handler behind the interceptor, with
+// opts, in front of its subject's store.
+func (s *service) client(opts ...idempotency.Option) *connect.Client {
+	principal := func(ctx context.Context) string {
+		info, _ := connect.CallInfoForServerContext(ctx)
+		return info.RequestHeader().Get(principalHeader)
+	}
+	server := connect.NewServer(idempotency.Interceptor(s.subject.Store, principal, opts...))
+	server.Register(connect.Method{Spec: createSpec(), Handler: s.create})
+	return connect.NewClient(connectinprocess.New(server))
+}
+
+// call sends req through client as principal, or as no one when it is
+// empty.
+func call(ctx context.Context, client *connect.Client, principal string, req *examplev1.CreateThingRequest) (*examplev1.CreateThingResponse, error) {
+	ctx, info := connect.NewClientContext(ctx)
+	if principal != "" {
+		info.RequestHeader().Set(principalHeader, principal)
+	}
+	res := &examplev1.CreateThingResponse{}
+	err := client.CallUnary(ctx, createSpec(), req, res)
+	return res, err
 }
 
 // service is ThingService.CreateThing, whose side effect is the counter

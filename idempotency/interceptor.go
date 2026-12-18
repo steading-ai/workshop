@@ -1,9 +1,9 @@
 package idempotency
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -26,12 +26,48 @@ const DefaultTTL = 24 * time.Hour
 type Option func(*config)
 
 type config struct {
-	ttl time.Duration
+	ttl      time.Duration
+	keyed    bool
+	key      []byte
+	previous [][]byte
 }
 
 // WithTTL sets how long the store keeps a receipt, and so how long a
 // repeat is answered from it.
 func WithTTL(d time.Duration) Option { return func(c *config) { c.ttl = d } }
+
+// WithHashKey hashes each request under key (KeyedHash) in place of Hash,
+// for requests that carry a secret, such as a field marked INPUT_ONLY: an
+// unkeyed hash in a receipt lets anyone who can read the store confirm a
+// guess at the secret offline. Keep key from the store's readers. A
+// repeat with the same request still matches its receipt, and one with
+// any field changed is still refused as key_reused.
+//
+// A receipt doesn't record the key it was hashed under, so a repeat also
+// matches a receipt hashed under any of previous, or by Hash, as receipts
+// written before a key was set are: rotate by setting the new key with
+// the old one in previous, and drop the old one once the receipts it
+// hashed have expired (WithTTL). A repeat whose receipt was hashed under a
+// key the server no longer holds is refused as key_reused, with a message
+// that says it may be such a repeat. Interceptor panics given an empty
+// key.
+func WithHashKey(key []byte, previous ...[]byte) Option {
+	return func(c *config) { c.keyed, c.key, c.previous = true, key, previous }
+}
+
+// hashes are the hash a receipt for req, to procedure, is written with,
+// and those of the earlier keys a receipt for it may have been written
+// with.
+func (c config) hashes(procedure string, req proto.Message) (current [32]byte, earlier [][32]byte) {
+	if !c.keyed {
+		return Hash(procedure, req), nil
+	}
+	earlier = append(earlier, Hash(procedure, req))
+	for _, k := range c.previous {
+		earlier = append(earlier, KeyedHash(k, procedure, req))
+	}
+	return KeyedHash(c.key, procedure, req), earlier
+}
 
 // Interceptor serves unary calls whose request has a non-empty request_id
 // from receipts in store. principalFrom names the authenticated caller; a
@@ -57,6 +93,9 @@ func Interceptor(store Store, principalFrom func(context.Context) string, opts .
 	c := config{ttl: DefaultTTL}
 	for _, opt := range opts {
 		opt(&c)
+	}
+	if c.keyed && (len(c.key) == 0 || slices.ContainsFunc(c.previous, func(k []byte) bool { return len(k) == 0 })) {
+		panic("idempotency: WithHashKey needs non-empty keys")
 	}
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
@@ -85,8 +124,8 @@ func Interceptor(store Store, principalFrom func(context.Context) string, opts .
 				return rpcerror.New(surfacev1.CommonReason_COMMON_REASON_UNAUTHENTICATED, "the call names no principal to scope its request_id to")
 			}
 			key := Key{Principal: principal, Procedure: spec.Procedure, RequestID: id}
-			hash := Hash(spec.Procedure, req)
-			call := call{store: store, key: key, hash: hash, output: md.Output(), stream: stream}
+			hash, earlier := c.hashes(spec.Procedure, req)
+			call := call{store: store, key: key, hash: hash, earlier: earlier, output: md.Output(), stream: stream}
 			if done, err := call.answer(ctx); done || err != nil {
 				return err
 			}
@@ -125,11 +164,14 @@ var retryWaits = []time.Duration{20 * time.Millisecond, 50 * time.Millisecond, 1
 
 // call is one intercepted call with a request_id.
 type call struct {
-	store  Store
-	key    Key
-	hash   [32]byte
-	output protoreflect.MessageDescriptor
-	stream connect.ServerStream
+	store Store
+	key   Key
+	hash  [32]byte
+	// earlier are the request's hashes under the keys it may have been
+	// hashed with before (config.hashes).
+	earlier [][32]byte
+	output  protoreflect.MessageDescriptor
+	stream  connect.ServerStream
 }
 
 // answer answers the call from its receipt, reporting false when there is
@@ -143,8 +185,8 @@ func (c call) answer(ctx context.Context) (done bool, err error) {
 	if !ok {
 		return false, nil
 	}
-	if !bytes.Equal(r.Hash[:], c.hash[:]) {
-		return true, rpcerror.New(surfacev1.CommonReason_COMMON_REASON_KEY_REUSED, "request_id was used with another request",
+	if r.Hash != c.hash && !slices.Contains(c.earlier, r.Hash) {
+		return true, rpcerror.New(surfacev1.CommonReason_COMMON_REASON_KEY_REUSED, "request_id was used with another request, or with this one hashed under a key this server no longer holds",
 			rpcerror.WithMetadata("request_id_field", RequestIDField))
 	}
 	res, err := newMessage(c.output)
