@@ -33,6 +33,10 @@
         "color": {
           "description": "color is how the label shows; empty for the default.",
           "type": "string"
+        },
+        "colour": {
+          "description": "colour isn't used; set color.",
+          "type": "string"
         }
       }
     }

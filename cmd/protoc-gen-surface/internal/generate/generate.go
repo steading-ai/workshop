@@ -304,7 +304,7 @@ func (g *generator) inputs(f *protogen.File, m *protogen.Method, sm *surface.Met
 				continue
 			}
 			for _, sub := range fd.Message.Fields {
-				if outputOnly(sub.Desc) {
+				if outputOnly(sub.Desc) || deprecated(sub.Desc) {
 					continue
 				}
 				fl := flag(sub)
@@ -589,4 +589,11 @@ func summary(description string) string {
 		}
 	}
 	return first
+}
+
+// deprecated reports whether fd is marked deprecated, which a flattened
+// message's subfield then gets no flag for.
+func deprecated(fd protoreflect.FieldDescriptor) bool {
+	opts, ok := fd.Options().(*descriptorpb.FieldOptions)
+	return ok && opts.GetDeprecated()
 }

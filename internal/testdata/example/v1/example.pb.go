@@ -1100,7 +1100,11 @@ type ThingTag struct {
 	// label is the label.
 	Label string `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
 	// color is how the label shows; empty for the default.
-	Color         string `protobuf:"bytes,4,opt,name=color,proto3" json:"color,omitempty"`
+	Color string `protobuf:"bytes,4,opt,name=color,proto3" json:"color,omitempty"`
+	// colour isn't used; set color.
+	//
+	// Deprecated: Marked as deprecated in example/v1/example.proto.
+	Colour        string `protobuf:"bytes,5,opt,name=colour,proto3" json:"colour,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1159,6 +1163,14 @@ func (x *ThingTag) GetLabel() string {
 func (x *ThingTag) GetColor() string {
 	if x != nil {
 		return x.Color
+	}
+	return ""
+}
+
+// Deprecated: Marked as deprecated in example/v1/example.proto.
+func (x *ThingTag) GetColour() string {
+	if x != nil {
+		return x.Colour
 	}
 	return ""
 }
@@ -1407,12 +1419,13 @@ const file_example_v1_example_proto_rawDesc = "" +
 	"\x0fTagThingRequest\x122\n" +
 	"\x03tag\x18\x01 \x01(\v2\x14.example.v1.ThingTagB\n" +
 	"\xe2A\x01\x02\x92\xe7\x18\x02\x18\x01R\x03tag\x12\x12\n" +
-	"\x04note\x18\x02 \x01(\tR\x04note\"z\n" +
+	"\x04note\x18\x02 \x01(\tR\x04note\"\x96\x01\n" +
 	"\bThingTag\x12\x1b\n" +
 	"\x06tag_id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x05tagId\x12\x1f\n" +
 	"\bthing_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\athingId\x12\x1a\n" +
 	"\x05label\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x05label\x12\x14\n" +
-	"\x05color\x18\x04 \x01(\tR\x05color\":\n" +
+	"\x05color\x18\x04 \x01(\tR\x05color\x12\x1a\n" +
+	"\x06colour\x18\x05 \x01(\tB\x02\x18\x01R\x06colour\":\n" +
 	"\x10TagThingResponse\x12&\n" +
 	"\x03tag\x18\x01 \x01(\v2\x14.example.v1.ThingTagR\x03tag\"\xc6\x01\n" +
 	"\x15UpdateThingTagRequest\x12!\n" +

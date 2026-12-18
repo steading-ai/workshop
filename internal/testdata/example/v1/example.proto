@@ -277,6 +277,8 @@ message ThingTag {
   string label = 3 [(google.api.field_behavior) = REQUIRED];
   // color is how the label shows; empty for the default.
   string color = 4;
+  // colour isn't used; set color.
+  string colour = 5 [deprecated = true];
 }
 
 // TagThingResponse holds the tag added.

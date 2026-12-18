@@ -192,7 +192,7 @@ var _ = Describe("The example's table", Label("unit"), func() {
 			{"label", "tag.label", true},
 			{"color", "tag.color", false},
 			{"note", "note", false},
-		}), "tag_id is OUTPUT_ONLY, so it has no flag")
+		}), "tag_id is OUTPUT_ONLY and colour deprecated, so neither has a flag")
 	})
 
 	It("marks reads, mutations and destruction", func() {
