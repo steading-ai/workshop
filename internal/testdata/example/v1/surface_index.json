@@ -41,6 +41,11 @@
       "read_only": true
     },
     {
+      "name": "thing-tag create",
+      "method": "/example.v1.ThingService/CreateThingTag",
+      "read_only": false
+    },
+    {
       "name": "thing-tag update",
       "method": "/example.v1.ThingService/UpdateThingTag",
       "read_only": false
@@ -60,6 +65,11 @@
     {
       "name": "create_thing",
       "method": "/example.v1.ThingService/CreateThing",
+      "read_only": false
+    },
+    {
+      "name": "create_thing_tag",
+      "method": "/example.v1.ThingService/CreateThingTag",
       "read_only": false
     },
     {

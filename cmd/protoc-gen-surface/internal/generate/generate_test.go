@@ -191,8 +191,21 @@ var _ = Describe("The example's table", Label("unit"), func() {
 			{"thing-id", "tag.thing_id", true},
 			{"label", "tag.label", true},
 			{"color", "tag.color", false},
+			{"slug", "tag.slug", false},
 			{"note", "note", false},
 		}), "tag_id is OUTPUT_ONLY and colour deprecated, so neither has a flag")
+	})
+
+	It("offers a flattened resource's IDENTIFIER as a flag except on a Create method, where the server sets it", func() {
+		names := func(m surface.Method) []string {
+			var out []string
+			for _, fl := range m.Flags {
+				out = append(out, fl.Name)
+			}
+			return out
+		}
+		Expect(names(things["CreateThingTag"])).To(Equal([]string{"thing-id", "label", "color", "request-id"}))
+		Expect(names(things["UpdateThingTag"])).To(ContainElement("slug"))
 	})
 
 	It("marks reads, mutations and destruction", func() {

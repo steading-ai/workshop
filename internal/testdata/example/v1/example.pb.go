@@ -1104,7 +1104,9 @@ type ThingTag struct {
 	// colour isn't used; set color.
 	//
 	// Deprecated: Marked as deprecated in example/v1/example.proto.
-	Colour        string `protobuf:"bytes,5,opt,name=colour,proto3" json:"colour,omitempty"`
+	Colour string `protobuf:"bytes,5,opt,name=colour,proto3" json:"colour,omitempty"`
+	// slug names the tag in URLs; the server chooses it on create.
+	Slug          string `protobuf:"bytes,6,opt,name=slug,proto3" json:"slug,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1171,6 +1173,13 @@ func (x *ThingTag) GetColor() string {
 func (x *ThingTag) GetColour() string {
 	if x != nil {
 		return x.Colour
+	}
+	return ""
+}
+
+func (x *ThingTag) GetSlug() string {
+	if x != nil {
+		return x.Slug
 	}
 	return ""
 }
@@ -1342,6 +1351,108 @@ func (x *UpdateThingTagResponse) GetTag() *ThingTag {
 	return nil
 }
 
+// CreateThingTagRequest describes the tag to add.
+type CreateThingTagRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// tag is the tag to add; the server chooses its tag_id.
+	Tag *ThingTag `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"`
+	// request_id makes the call idempotent; the runtimes mint one when
+	// omitted.
+	RequestId     string `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateThingTagRequest) Reset() {
+	*x = CreateThingTagRequest{}
+	mi := &file_example_v1_example_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateThingTagRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateThingTagRequest) ProtoMessage() {}
+
+func (x *CreateThingTagRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_example_v1_example_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateThingTagRequest.ProtoReflect.Descriptor instead.
+func (*CreateThingTagRequest) Descriptor() ([]byte, []int) {
+	return file_example_v1_example_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *CreateThingTagRequest) GetTag() *ThingTag {
+	if x != nil {
+		return x.Tag
+	}
+	return nil
+}
+
+func (x *CreateThingTagRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+// CreateThingTagResponse holds the tag added.
+type CreateThingTagResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// tag is the tag as stored.
+	Tag           *ThingTag `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateThingTagResponse) Reset() {
+	*x = CreateThingTagResponse{}
+	mi := &file_example_v1_example_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateThingTagResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateThingTagResponse) ProtoMessage() {}
+
+func (x *CreateThingTagResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_example_v1_example_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateThingTagResponse.ProtoReflect.Descriptor instead.
+func (*CreateThingTagResponse) Descriptor() ([]byte, []int) {
+	return file_example_v1_example_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *CreateThingTagResponse) GetTag() *ThingTag {
+	if x != nil {
+		return x.Tag
+	}
+	return nil
+}
+
 var File_example_v1_example_proto protoreflect.FileDescriptor
 
 const file_example_v1_example_proto_rawDesc = "" +
@@ -1419,13 +1530,14 @@ const file_example_v1_example_proto_rawDesc = "" +
 	"\x0fTagThingRequest\x122\n" +
 	"\x03tag\x18\x01 \x01(\v2\x14.example.v1.ThingTagB\n" +
 	"\xe2A\x01\x02\x92\xe7\x18\x02\x18\x01R\x03tag\x12\x12\n" +
-	"\x04note\x18\x02 \x01(\tR\x04note\"\x96\x01\n" +
+	"\x04note\x18\x02 \x01(\tR\x04note\"\xb0\x01\n" +
 	"\bThingTag\x12\x1b\n" +
 	"\x06tag_id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x05tagId\x12\x1f\n" +
 	"\bthing_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\athingId\x12\x1a\n" +
 	"\x05label\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x05label\x12\x14\n" +
 	"\x05color\x18\x04 \x01(\tR\x05color\x12\x1a\n" +
-	"\x06colour\x18\x05 \x01(\tB\x02\x18\x01R\x06colour\":\n" +
+	"\x06colour\x18\x05 \x01(\tB\x02\x18\x01R\x06colour\x12\x18\n" +
+	"\x04slug\x18\x06 \x01(\tB\x04\xe2A\x01\bR\x04slug\":\n" +
 	"\x10TagThingResponse\x12&\n" +
 	"\x03tag\x18\x01 \x01(\v2\x14.example.v1.ThingTagR\x03tag\"\xc6\x01\n" +
 	"\x15UpdateThingTagRequest\x12!\n" +
@@ -1437,6 +1549,13 @@ const file_example_v1_example_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x04 \x01(\tR\trequestId\"@\n" +
 	"\x16UpdateThingTagResponse\x12&\n" +
+	"\x03tag\x18\x01 \x01(\v2\x14.example.v1.ThingTagR\x03tag\"j\n" +
+	"\x15CreateThingTagRequest\x122\n" +
+	"\x03tag\x18\x01 \x01(\v2\x14.example.v1.ThingTagB\n" +
+	"\xe2A\x01\x02\x92\xe7\x18\x02\x18\x01R\x03tag\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\"@\n" +
+	"\x16CreateThingTagResponse\x12&\n" +
 	"\x03tag\x18\x01 \x01(\v2\x14.example.v1.ThingTagR\x03tag*y\n" +
 	"\bPriority\x12\x18\n" +
 	"\x14PRIORITY_UNSPECIFIED\x10\x00\x12\x0f\n" +
@@ -1444,7 +1563,7 @@ const file_example_v1_example_proto_rawDesc = "" +
 	"\vPRIORITY_P1\x10\x02\x12\x0f\n" +
 	"\vPRIORITY_P2\x10\x03\x12\x0f\n" +
 	"\vPRIORITY_P3\x10\x04\x12\x0f\n" +
-	"\vPRIORITY_P4\x10\x052\xe6\x06\n" +
+	"\vPRIORITY_P4\x10\x052\xc4\a\n" +
 	"\fThingService\x12J\n" +
 	"\bGetThing\x12\x1b.example.v1.GetThingRequest\x1a\x1c.example.v1.GetThingResponse\"\x03\x90\x02\x01\x12l\n" +
 	"\n" +
@@ -1453,7 +1572,8 @@ const file_example_v1_example_proto_rawDesc = "" +
 	"\tthings ls\x90\x02\x01\x12S\n" +
 	"\vCreateThing\x12\x1e.example.v1.CreateThingRequest\x1a\x1f.example.v1.CreateThingResponse\"\x03\x90\x02\x02\x12S\n" +
 	"\vUpdateThing\x12\x1e.example.v1.UpdateThingRequest\x1a\x1f.example.v1.UpdateThingResponse\"\x03\x90\x02\x02\x12Y\n" +
-	"\vDeleteThing\x12\x1e.example.v1.DeleteThingRequest\x1a\x1f.example.v1.DeleteThingResponse\"\t\x8a\xe7\x18\x02\x18\x01\x90\x02\x02\x12J\n" +
+	"\vDeleteThing\x12\x1e.example.v1.DeleteThingRequest\x1a\x1f.example.v1.DeleteThingResponse\"\t\x8a\xe7\x18\x02\x18\x01\x90\x02\x02\x12\\\n" +
+	"\x0eCreateThingTag\x12!.example.v1.CreateThingTagRequest\x1a\".example.v1.CreateThingTagResponse\"\x03\x90\x02\x02\x12J\n" +
 	"\bTagThing\x12\x1b.example.v1.TagThingRequest\x1a\x1c.example.v1.TagThingResponse\"\x03\x90\x02\x02\x12\\\n" +
 	"\x0eUpdateThingTag\x12!.example.v1.UpdateThingTagRequest\x1a\".example.v1.UpdateThingTagResponse\"\x03\x90\x02\x02\x12Z\n" +
 	"\n" +
@@ -1477,7 +1597,7 @@ func file_example_v1_example_proto_rawDescGZIP() []byte {
 }
 
 var file_example_v1_example_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_example_v1_example_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_example_v1_example_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_example_v1_example_proto_goTypes = []any{
 	(Priority)(0),                  // 0: example.v1.Priority
 	(*Thing)(nil),                  // 1: example.v1.Thing
@@ -1502,54 +1622,60 @@ var file_example_v1_example_proto_goTypes = []any{
 	(*TagThingResponse)(nil),       // 20: example.v1.TagThingResponse
 	(*UpdateThingTagRequest)(nil),  // 21: example.v1.UpdateThingTagRequest
 	(*UpdateThingTagResponse)(nil), // 22: example.v1.UpdateThingTagResponse
-	nil,                            // 23: example.v1.Thing.AttributesEntry
-	(*timestamppb.Timestamp)(nil),  // 24: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),  // 25: google.protobuf.FieldMask
+	(*CreateThingTagRequest)(nil),  // 23: example.v1.CreateThingTagRequest
+	(*CreateThingTagResponse)(nil), // 24: example.v1.CreateThingTagResponse
+	nil,                            // 25: example.v1.Thing.AttributesEntry
+	(*timestamppb.Timestamp)(nil),  // 26: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),  // 27: google.protobuf.FieldMask
 }
 var file_example_v1_example_proto_depIdxs = []int32{
 	0,  // 0: example.v1.Thing.priority:type_name -> example.v1.Priority
-	24, // 1: example.v1.Thing.create_time:type_name -> google.protobuf.Timestamp
-	23, // 2: example.v1.Thing.attributes:type_name -> example.v1.Thing.AttributesEntry
+	26, // 1: example.v1.Thing.create_time:type_name -> google.protobuf.Timestamp
+	25, // 2: example.v1.Thing.attributes:type_name -> example.v1.Thing.AttributesEntry
 	1,  // 3: example.v1.GetThingResponse.thing:type_name -> example.v1.Thing
 	0,  // 4: example.v1.ListThingsRequest.priority:type_name -> example.v1.Priority
 	1,  // 5: example.v1.ListThingsResponse.things:type_name -> example.v1.Thing
 	1,  // 6: example.v1.CreateThingRequest.thing:type_name -> example.v1.Thing
 	1,  // 7: example.v1.CreateThingResponse.thing:type_name -> example.v1.Thing
 	1,  // 8: example.v1.UpdateThingRequest.thing:type_name -> example.v1.Thing
-	25, // 9: example.v1.UpdateThingRequest.update_mask:type_name -> google.protobuf.FieldMask
+	27, // 9: example.v1.UpdateThingRequest.update_mask:type_name -> google.protobuf.FieldMask
 	1,  // 10: example.v1.UpdateThingResponse.thing:type_name -> example.v1.Thing
-	25, // 11: example.v1.DeleteThingRequest.update_mask:type_name -> google.protobuf.FieldMask
+	27, // 11: example.v1.DeleteThingRequest.update_mask:type_name -> google.protobuf.FieldMask
 	1,  // 12: example.v1.WatchThingResponse.thing:type_name -> example.v1.Thing
 	19, // 13: example.v1.TagThingRequest.tag:type_name -> example.v1.ThingTag
 	19, // 14: example.v1.TagThingResponse.tag:type_name -> example.v1.ThingTag
 	19, // 15: example.v1.UpdateThingTagRequest.tag:type_name -> example.v1.ThingTag
-	25, // 16: example.v1.UpdateThingTagRequest.update_mask:type_name -> google.protobuf.FieldMask
+	27, // 16: example.v1.UpdateThingTagRequest.update_mask:type_name -> google.protobuf.FieldMask
 	19, // 17: example.v1.UpdateThingTagResponse.tag:type_name -> example.v1.ThingTag
-	2,  // 18: example.v1.ThingService.GetThing:input_type -> example.v1.GetThingRequest
-	4,  // 19: example.v1.ThingService.ListThings:input_type -> example.v1.ListThingsRequest
-	6,  // 20: example.v1.ThingService.CreateThing:input_type -> example.v1.CreateThingRequest
-	8,  // 21: example.v1.ThingService.UpdateThing:input_type -> example.v1.UpdateThingRequest
-	10, // 22: example.v1.ThingService.DeleteThing:input_type -> example.v1.DeleteThingRequest
-	18, // 23: example.v1.ThingService.TagThing:input_type -> example.v1.TagThingRequest
-	21, // 24: example.v1.ThingService.UpdateThingTag:input_type -> example.v1.UpdateThingTagRequest
-	12, // 25: example.v1.ThingService.WatchThing:input_type -> example.v1.WatchThingRequest
-	14, // 26: example.v1.AdminService.CompactStore:input_type -> example.v1.CompactStoreRequest
-	16, // 27: example.v1.AdminService.GetStoreStats:input_type -> example.v1.GetStoreStatsRequest
-	3,  // 28: example.v1.ThingService.GetThing:output_type -> example.v1.GetThingResponse
-	5,  // 29: example.v1.ThingService.ListThings:output_type -> example.v1.ListThingsResponse
-	7,  // 30: example.v1.ThingService.CreateThing:output_type -> example.v1.CreateThingResponse
-	9,  // 31: example.v1.ThingService.UpdateThing:output_type -> example.v1.UpdateThingResponse
-	11, // 32: example.v1.ThingService.DeleteThing:output_type -> example.v1.DeleteThingResponse
-	20, // 33: example.v1.ThingService.TagThing:output_type -> example.v1.TagThingResponse
-	22, // 34: example.v1.ThingService.UpdateThingTag:output_type -> example.v1.UpdateThingTagResponse
-	13, // 35: example.v1.ThingService.WatchThing:output_type -> example.v1.WatchThingResponse
-	15, // 36: example.v1.AdminService.CompactStore:output_type -> example.v1.CompactStoreResponse
-	17, // 37: example.v1.AdminService.GetStoreStats:output_type -> example.v1.GetStoreStatsResponse
-	28, // [28:38] is the sub-list for method output_type
-	18, // [18:28] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	19, // 18: example.v1.CreateThingTagRequest.tag:type_name -> example.v1.ThingTag
+	19, // 19: example.v1.CreateThingTagResponse.tag:type_name -> example.v1.ThingTag
+	2,  // 20: example.v1.ThingService.GetThing:input_type -> example.v1.GetThingRequest
+	4,  // 21: example.v1.ThingService.ListThings:input_type -> example.v1.ListThingsRequest
+	6,  // 22: example.v1.ThingService.CreateThing:input_type -> example.v1.CreateThingRequest
+	8,  // 23: example.v1.ThingService.UpdateThing:input_type -> example.v1.UpdateThingRequest
+	10, // 24: example.v1.ThingService.DeleteThing:input_type -> example.v1.DeleteThingRequest
+	23, // 25: example.v1.ThingService.CreateThingTag:input_type -> example.v1.CreateThingTagRequest
+	18, // 26: example.v1.ThingService.TagThing:input_type -> example.v1.TagThingRequest
+	21, // 27: example.v1.ThingService.UpdateThingTag:input_type -> example.v1.UpdateThingTagRequest
+	12, // 28: example.v1.ThingService.WatchThing:input_type -> example.v1.WatchThingRequest
+	14, // 29: example.v1.AdminService.CompactStore:input_type -> example.v1.CompactStoreRequest
+	16, // 30: example.v1.AdminService.GetStoreStats:input_type -> example.v1.GetStoreStatsRequest
+	3,  // 31: example.v1.ThingService.GetThing:output_type -> example.v1.GetThingResponse
+	5,  // 32: example.v1.ThingService.ListThings:output_type -> example.v1.ListThingsResponse
+	7,  // 33: example.v1.ThingService.CreateThing:output_type -> example.v1.CreateThingResponse
+	9,  // 34: example.v1.ThingService.UpdateThing:output_type -> example.v1.UpdateThingResponse
+	11, // 35: example.v1.ThingService.DeleteThing:output_type -> example.v1.DeleteThingResponse
+	24, // 36: example.v1.ThingService.CreateThingTag:output_type -> example.v1.CreateThingTagResponse
+	20, // 37: example.v1.ThingService.TagThing:output_type -> example.v1.TagThingResponse
+	22, // 38: example.v1.ThingService.UpdateThingTag:output_type -> example.v1.UpdateThingTagResponse
+	13, // 39: example.v1.ThingService.WatchThing:output_type -> example.v1.WatchThingResponse
+	15, // 40: example.v1.AdminService.CompactStore:output_type -> example.v1.CompactStoreResponse
+	17, // 41: example.v1.AdminService.GetStoreStats:output_type -> example.v1.GetStoreStatsResponse
+	31, // [31:42] is the sub-list for method output_type
+	20, // [20:31] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_example_v1_example_proto_init() }
@@ -1563,7 +1689,7 @@ func file_example_v1_example_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_example_v1_example_proto_rawDesc), len(file_example_v1_example_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   23,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

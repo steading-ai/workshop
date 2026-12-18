@@ -37,6 +37,10 @@
         "colour": {
           "description": "colour isn't used; set color.",
           "type": "string"
+        },
+        "slug": {
+          "description": "slug names the tag in URLs; the server chooses it on create.",
+          "type": "string"
         }
       },
       "required": [

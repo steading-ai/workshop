@@ -46,6 +46,11 @@ service ThingService {
     option (steading.surface.v1.method) = {destructive: true};
   }
 
+  // CreateThingTag adds a label to a thing, as TagThing does.
+  rpc CreateThingTag(CreateThingTagRequest) returns (CreateThingTagResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
   // TagThing adds a label to a thing.
   //
   // Idempotent by construction: adding a label a thing has changes nothing.
@@ -279,6 +284,8 @@ message ThingTag {
   string color = 4;
   // colour isn't used; set color.
   string colour = 5 [deprecated = true];
+  // slug names the tag in URLs; the server chooses it on create.
+  string slug = 6 [(google.api.field_behavior) = IDENTIFIER];
 }
 
 // TagThingResponse holds the tag added.
@@ -306,6 +313,24 @@ message UpdateThingTagRequest {
 
 // UpdateThingTagResponse holds the changed tag.
 message UpdateThingTagResponse {
+  // tag is the tag as stored.
+  ThingTag tag = 1;
+}
+
+// CreateThingTagRequest describes the tag to add.
+message CreateThingTagRequest {
+  // tag is the tag to add; the server chooses its tag_id.
+  ThingTag tag = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (steading.surface.v1.field).flatten = true
+  ];
+  // request_id makes the call idempotent; the runtimes mint one when
+  // omitted.
+  string request_id = 2;
+}
+
+// CreateThingTagResponse holds the tag added.
+message CreateThingTagResponse {
   // tag is the tag as stored.
   ThingTag tag = 1;
 }

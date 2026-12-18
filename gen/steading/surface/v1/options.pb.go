@@ -345,10 +345,10 @@ type FieldSurface struct {
 	// On a singular message field of a request, offer the message's input
 	// fields as CLI flags of their own, named as top-level fields would be,
 	// such as --key for secret.key, instead of one JSON flag for the whole
-	// message. An OUTPUT_ONLY or deprecated subfield gets no flag, and a flag
-	// of a subfield is required when both the field and the subfield are
-	// REQUIRED. --file and the MCP tool still take the nested
-	// message.
+	// message. An OUTPUT_ONLY or deprecated subfield gets no flag, nor does
+	// an IDENTIFIER one on a Create method. A subfield's flag is required
+	// when both the field and the subfield are REQUIRED. --file and the MCP
+	// tool still take the nested message.
 	Flatten       bool `protobuf:"varint,3,opt,name=flatten,proto3" json:"flatten,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

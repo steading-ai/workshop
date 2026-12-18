@@ -106,6 +106,9 @@ func (s *Service) Client() *connect.Client {
 		unary("ThingService", "TagThing", func() proto.Message { return new(examplev1.TagThingRequest) }, func(in proto.Message) (proto.Message, error) {
 			return &examplev1.TagThingResponse{Tag: in.(*examplev1.TagThingRequest).GetTag()}, nil
 		}),
+		unary("ThingService", "CreateThingTag", func() proto.Message { return new(examplev1.CreateThingTagRequest) }, func(in proto.Message) (proto.Message, error) {
+			return &examplev1.CreateThingTagResponse{Tag: in.(*examplev1.CreateThingTagRequest).GetTag()}, nil
+		}),
 		unary("ThingService", "UpdateThingTag", func() proto.Message { return new(examplev1.UpdateThingTagRequest) }, func(in proto.Message) (proto.Message, error) {
 			return &examplev1.UpdateThingTagResponse{Tag: in.(*examplev1.UpdateThingTagRequest).GetTag()}, nil
 		}),

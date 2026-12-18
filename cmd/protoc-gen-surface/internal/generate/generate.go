@@ -303,8 +303,9 @@ func (g *generator) inputs(f *protogen.File, m *protogen.Method, sm *surface.Met
 				g.refuse(f, el, "sets flatten, which only a singular message field that isn't a well-known type takes")
 				continue
 			}
+			creates := strings.HasPrefix(string(m.Desc.Name()), "Create")
 			for _, sub := range fd.Message.Fields {
-				if outputOnly(sub.Desc) || deprecated(sub.Desc) {
+				if outputOnly(sub.Desc) || deprecated(sub.Desc) || (creates && identifier(sub.Desc)) {
 					continue
 				}
 				fl := flag(sub)
@@ -596,4 +597,11 @@ func summary(description string) string {
 func deprecated(fd protoreflect.FieldDescriptor) bool {
 	opts, ok := fd.Options().(*descriptorpb.FieldOptions)
 	return ok && opts.GetDeprecated()
+}
+
+// identifier reports whether fd is google.api.field_behavior IDENTIFIER,
+// which the server sets on create (https://google.aip.dev/203#identifier),
+// so a Create method's flattened message gets no flag for it.
+func identifier(fd protoreflect.FieldDescriptor) bool {
+	return slices.Contains(behaviors(fd), annotations.FieldBehavior_IDENTIFIER)
 }
