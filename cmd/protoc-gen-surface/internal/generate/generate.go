@@ -225,7 +225,8 @@ func (g *generator) method(f *protogen.File, s *protogen.Service, mode surface.M
 }
 
 // updateMask describes m's update_mask when m has AIP-134's Update shape,
-// or returns nil.
+// or returns nil. A deprecated update_mask is one the API no longer
+// reads, so no runtime derives it.
 func updateMask(m *protogen.Method) *surface.UpdateMask {
 	resource, ok := strings.CutPrefix(string(m.Desc.Name()), "Update")
 	if !ok || resource == "" {
@@ -233,6 +234,9 @@ func updateMask(m *protogen.Method) *surface.UpdateMask {
 	}
 	mask := m.Input.Desc.Fields().ByName("update_mask")
 	if mask == nil || mask.IsList() || mask.Message() == nil || mask.Message().FullName() != "google.protobuf.FieldMask" {
+		return nil
+	}
+	if opts, ok := mask.Options().(*descriptorpb.FieldOptions); ok && opts.GetDeprecated() {
 		return nil
 	}
 	pkg := m.Input.Desc.ParentFile().Package()

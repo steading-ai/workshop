@@ -185,6 +185,43 @@ var _ = Describe("The example's table", Label("unit"), func() {
 		Expect(things["DeleteThing"].UpdateMask).To(BeNil(), "DeleteThing has an update_mask but isn't an Update method")
 	})
 
+	It("derives no mask whose field is deprecated, since the API no longer reads it", func() {
+		const derived = `UpdateMask:     &surface.UpdateMask{Field: "update_mask", Resource: "thing"}`
+		surfaceOf := func(set *descriptorpb.FileDescriptorSet) string {
+			GinkgoHelper()
+			res, err := run(set, "example/v1/example.proto")
+			Expect(err).NotTo(HaveOccurred())
+			for _, f := range res.GetFile() {
+				if strings.HasSuffix(f.GetName(), "_surface.go") {
+					return f.GetContent()
+				}
+			}
+			Fail("no surface file generated")
+			return ""
+		}
+		set := image("example.binpb")
+		Expect(surfaceOf(set)).To(ContainSubstring(derived))
+
+		var mask *descriptorpb.FieldDescriptorProto
+		for _, f := range set.GetFile() {
+			for _, m := range f.GetMessageType() {
+				if f.GetName() == "example/v1/example.proto" && m.GetName() == "UpdateThingRequest" {
+					for _, fd := range m.GetField() {
+						if fd.GetName() == "update_mask" {
+							mask = fd
+						}
+					}
+				}
+			}
+		}
+		Expect(mask).NotTo(BeNil())
+		if mask.Options == nil {
+			mask.Options = &descriptorpb.FieldOptions{}
+		}
+		mask.Options.Deprecated = proto.Bool(true)
+		Expect(surfaceOf(set)).NotTo(ContainSubstring(derived))
+	})
+
 	It("keeps CLI paths and positionals, and derives a path where none is declared", func() {
 		Expect(things["ListThings"].Commands).To(Equal([]string{"things list", "things ls"}))
 		Expect(things["GetThing"].Commands).To(Equal([]string{"thing get"}))
