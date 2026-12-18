@@ -308,6 +308,10 @@ func (g *generator) inputs(f *protogen.File, m *protogen.Method, sm *surface.Met
 					continue
 				}
 				fl := flag(sub)
+				if slices.Contains(surface.ReservedFlags, fl.Name) {
+					g.refuse(f, el, "flattens field %s into the flag --%s, which the CLI keeps for itself", sub.Desc.Name(), fl.Name)
+					continue
+				}
 				fl.Field = name + "." + fl.Field
 				fl.Required = fl.Required && required(fd.Desc)
 				sm.Flags = append(sm.Flags, fl)
@@ -318,9 +322,6 @@ func (g *generator) inputs(f *protogen.File, m *protogen.Method, sm *surface.Met
 	}
 	seen := map[string]string{}
 	for _, fl := range sm.Flags {
-		if slices.Contains(surface.ReservedFlags, fl.Name) {
-			g.refuse(f, m.Input.Desc.FullName(), "gives field %s the flag --%s, which the CLI keeps for itself", fl.Field, fl.Name)
-		}
 		if other, ok := seen[fl.Name]; ok {
 			g.refuse(f, m.Input.Desc.FullName(), "gives two fields the flag --%s: %s and %s", fl.Name, other, fl.Field)
 		}
