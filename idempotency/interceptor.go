@@ -1,7 +1,10 @@
 package idempotency
 
 import (
+	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"slices"
 	"sync/atomic"
@@ -49,24 +52,39 @@ func WithTTL(d time.Duration) Option { return func(c *config) { c.ttl = d } }
 // the old one in previous, and drop the old one once the receipts it
 // hashed have expired (WithTTL). A repeat whose receipt was hashed under a
 // key the server no longer holds is refused as key_reused, with a message
-// that says it may be such a repeat. Interceptor panics given an empty
-// key.
+// that says it may be such a repeat, and the caller's only recourse is a
+// new request_id, which does the work again. The hash keeps a secret from
+// the store's readers; it doesn't guard receipts against its writers.
+// Interceptor panics given an empty key.
 func WithHashKey(key []byte, previous ...[]byte) Option {
+	key = bytes.Clone(key)
+	previous = slices.Clone(previous)
+	for i, k := range previous {
+		previous[i] = bytes.Clone(k)
+	}
 	return func(c *config) { c.keyed, c.key, c.previous = true, key, previous }
 }
 
-// hashes are the hash a receipt for req, to procedure, is written with,
-// and those of the earlier keys a receipt for it may have been written
-// with.
-func (c config) hashes(procedure string, req proto.Message) (current [32]byte, earlier [][32]byte) {
+// hash is the hash a receipt for a request to procedure, encoded as data,
+// is written with.
+func (c config) hash(procedure string, data []byte) [32]byte {
 	if !c.keyed {
-		return Hash(procedure, req), nil
+		return sum(sha256.New(), procedure, data)
 	}
-	earlier = append(earlier, Hash(procedure, req))
-	for _, k := range c.previous {
-		earlier = append(earlier, KeyedHash(k, procedure, req))
+	return sum(hmac.New(sha256.New, c.key), procedure, data)
+}
+
+// earlier reports whether h is the hash of a request to procedure,
+// encoded as data, under a key a receipt for it may have been written
+// with before the current one: by Hash, or under a previous key.
+func (c config) earlier(h [32]byte, procedure string, data []byte) bool {
+	if !c.keyed {
+		return false
 	}
-	return KeyedHash(c.key, procedure, req), earlier
+	if h == sum(sha256.New(), procedure, data) {
+		return true
+	}
+	return slices.ContainsFunc(c.previous, func(k []byte) bool { return h == sum(hmac.New(sha256.New, k), procedure, data) })
 }
 
 // Interceptor serves unary calls whose request has a non-empty request_id
@@ -124,8 +142,9 @@ func Interceptor(store Store, principalFrom func(context.Context) string, opts .
 				return rpcerror.New(surfacev1.CommonReason_COMMON_REASON_UNAUTHENTICATED, "the call names no principal to scope its request_id to")
 			}
 			key := Key{Principal: principal, Procedure: spec.Procedure, RequestID: id}
-			hash, earlier := c.hashes(spec.Procedure, req)
-			call := call{store: store, key: key, hash: hash, earlier: earlier, output: md.Output(), stream: stream}
+			data := encode(req)
+			hash := c.hash(spec.Procedure, data)
+			call := call{store: store, key: key, hash: hash, earlier: func(h [32]byte) bool { return c.earlier(h, spec.Procedure, data) }, output: md.Output(), stream: stream}
 			if done, err := call.answer(ctx); done || err != nil {
 				return err
 			}
@@ -167,9 +186,9 @@ type call struct {
 	store Store
 	key   Key
 	hash  [32]byte
-	// earlier are the request's hashes under the keys it may have been
-	// hashed with before (config.hashes).
-	earlier [][32]byte
+	// earlier reports a hash of the request under a key it may have been
+	// hashed with before (config.earlier).
+	earlier func([32]byte) bool
 	output  protoreflect.MessageDescriptor
 	stream  connect.ServerStream
 }
@@ -185,7 +204,7 @@ func (c call) answer(ctx context.Context) (done bool, err error) {
 	if !ok {
 		return false, nil
 	}
-	if r.Hash != c.hash && !slices.Contains(c.earlier, r.Hash) {
+	if r.Hash != c.hash && !c.earlier(r.Hash) {
 		return true, rpcerror.New(surfacev1.CommonReason_COMMON_REASON_KEY_REUSED, "request_id was used with another request, or with this one hashed under a key this server no longer holds",
 			rpcerror.WithMetadata("request_id_field", RequestIDField))
 	}

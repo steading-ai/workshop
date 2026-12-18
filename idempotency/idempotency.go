@@ -3,9 +3,10 @@
 // docs/adr/0002-api-conventions.md).
 //
 // A receipt is keyed by the caller's principal, the procedure and the
-// request's request_id, and holds a hash of the request, SHA-256 or with
-// WithHashKey an HMAC, and the response's bytes. A repeat with the same hash gets the stored response;
-// one with a different hash is refused as key_reused. Scoping by principal
+// request's request_id, and holds the response's bytes and a hash of the
+// request: its SHA-256, or its HMAC under WithHashKey's key. A repeat with
+// the same hash gets the stored response; one with a different hash is
+// refused as key_reused. Scoping by principal
 // keeps one caller from replaying another's response.
 //
 // The receipt is written in the mutation's own transaction: Interceptor
