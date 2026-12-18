@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package refusals.flatten_scalar;
+
+import "google/protobuf/timestamp.proto";
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/flatten_scalar";
+
+// ScalarService flattens fields that aren't plain messages.
+service ScalarService {
+  // GetThing flattens a string and a timestamp.
+  rpc GetThing(GetThingRequest) returns (Empty);
+}
+
+// GetThingRequest flattens what can't be flattened.
+message GetThingRequest {
+  // name is a string.
+  string name = 1 [(steading.surface.v1.field).flatten = true];
+  // at is a well-known type.
+  google.protobuf.Timestamp at = 2 [(steading.surface.v1.field).flatten = true];
+}
+
+// Empty is an empty message.
+message Empty {}

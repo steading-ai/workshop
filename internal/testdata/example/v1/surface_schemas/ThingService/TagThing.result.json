@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "example.v1.TagThingResponse (tool result)",
+  "type": "object",
+  "description": "TagThingResponse holds the tag added.",
+  "properties": {
+    "tag": {
+      "description": "tag is the tag as stored.",
+      "$ref": "#/$defs/example.v1.ThingTag"
+    }
+  },
+  "$defs": {
+    "example.v1.ThingTag": {
+      "type": "object",
+      "description": "ThingTag is one label on one thing.",
+      "properties": {
+        "tag_id": {
+          "description": "tag_id identifies the tag.",
+          "type": "string"
+        },
+        "thing_id": {
+          "description": "thing_id identifies the thing.",
+          "type": "string"
+        },
+        "label": {
+          "description": "label is the label.",
+          "type": "string"
+        },
+        "color": {
+          "description": "color is how the label shows; empty for the default.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

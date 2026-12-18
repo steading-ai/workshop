@@ -46,6 +46,13 @@ service ThingService {
     option (steading.surface.v1.method) = {destructive: true};
   }
 
+  // TagThing adds a label to a thing.
+  //
+  // Idempotent by construction: adding a label a thing has changes nothing.
+  rpc TagThing(TagThingRequest) returns (TagThingResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
   // WatchThing streams a thing's changes as they happen.
   rpc WatchThing(WatchThingRequest) returns (stream WatchThingResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -242,4 +249,33 @@ message GetStoreStatsResponse {
   uint64 total_bytes = 1;
   // ratio is the share of the store in use.
   double ratio = 2;
+}
+
+// TagThingRequest says which label to add to which thing.
+message TagThingRequest {
+  // tag is the label to add, and the thing it is added to.
+  ThingTag tag = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (steading.surface.v1.field).flatten = true
+  ];
+  // note is free text recorded with the change.
+  string note = 2;
+}
+
+// ThingTag is one label on one thing.
+message ThingTag {
+  // tag_id identifies the tag.
+  string tag_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // thing_id identifies the thing.
+  string thing_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // label is the label.
+  string label = 3 [(google.api.field_behavior) = REQUIRED];
+  // color is how the label shows; empty for the default.
+  string color = 4;
+}
+
+// TagThingResponse holds the tag added.
+message TagThingResponse {
+  // tag is the tag as stored.
+  ThingTag tag = 1;
 }

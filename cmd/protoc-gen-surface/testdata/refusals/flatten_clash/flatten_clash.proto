@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package refusals.flatten_clash;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/flatten_clash";
+
+// ClashService flattens a field into a name the request already uses.
+service ClashService {
+  // TagThing has two fields that would both be --label.
+  rpc TagThing(TagThingRequest) returns (Empty);
+}
+
+// TagThingRequest flattens tag, whose label clashes with its own.
+message TagThingRequest {
+  // tag is flattened.
+  Tag tag = 1 [(steading.surface.v1.field).flatten = true];
+  // label is a top-level field named as tag's is.
+  string label = 2;
+}
+
+// Tag has a label.
+message Tag {
+  // label is the label.
+  string label = 1;
+}
+
+// Empty is an empty message.
+message Empty {}

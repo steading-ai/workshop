@@ -341,7 +341,14 @@ type FieldSurface struct {
 	// The field's position among the CLI command's positional arguments,
 	// from 0. The generator makes the field a positional argument instead of
 	// a flag. Unset leaves it a flag.
-	Positional    *uint32 `protobuf:"varint,2,opt,name=positional,proto3,oneof" json:"positional,omitempty"`
+	Positional *uint32 `protobuf:"varint,2,opt,name=positional,proto3,oneof" json:"positional,omitempty"`
+	// On a singular message field of a request, offer the message's input
+	// fields as CLI flags of their own, named as top-level fields would be,
+	// such as --key for secret.key, instead of one JSON flag for the whole
+	// message. A flag of a subfield is required when both the field and the
+	// subfield are REQUIRED. --file and the MCP tool still take the nested
+	// message.
+	Flatten       bool `protobuf:"varint,3,opt,name=flatten,proto3" json:"flatten,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -388,6 +395,13 @@ func (x *FieldSurface) GetPositional() uint32 {
 		return *x.Positional
 	}
 	return 0
+}
+
+func (x *FieldSurface) GetFlatten() bool {
+	if x != nil {
+		return x.Flatten
+	}
+	return false
 }
 
 // ServiceSurface describes a service's MCP server.
@@ -581,12 +595,13 @@ const file_steading_surface_v1_options_proto_rawDesc = "" +
 	"\x03cli\x18\x01 \x03(\tR\x03cli\x122\n" +
 	"\x03mcp\x18\x02 \x01(\x0e2 .steading.surface.v1.McpExposureR\x03mcp\x12 \n" +
 	"\vdestructive\x18\x03 \x01(\bR\vdestructive\x12!\n" +
-	"\fstream_bound\x18\x04 \x01(\rR\vstreamBound\"f\n" +
+	"\fstream_bound\x18\x04 \x01(\rR\vstreamBound\"\x80\x01\n" +
 	"\fFieldSurface\x12\"\n" +
 	"\rmax_page_size\x18\x01 \x01(\x05R\vmaxPageSize\x12#\n" +
 	"\n" +
 	"positional\x18\x02 \x01(\rH\x00R\n" +
-	"positional\x88\x01\x01B\r\n" +
+	"positional\x88\x01\x01\x12\x18\n" +
+	"\aflatten\x18\x03 \x01(\bR\aflattenB\r\n" +
 	"\v_positional\"t\n" +
 	"\x0eServiceSurface\x12)\n" +
 	"\x10mcp_instructions\x18\x01 \x01(\tR\x0fmcpInstructions\x127\n" +

@@ -103,6 +103,9 @@ func (s *Service) Client() *connect.Client {
 			}
 			return &examplev1.DeleteThingResponse{}, nil
 		}),
+		unary("ThingService", "TagThing", func() proto.Message { return new(examplev1.TagThingRequest) }, func(in proto.Message) (proto.Message, error) {
+			return &examplev1.TagThingResponse{Tag: in.(*examplev1.TagThingRequest).GetTag()}, nil
+		}),
 		connect.Method{
 			Spec: connect.Spec{Procedure: "/example.v1.ThingService/WatchThing", StreamType: connect.StreamTypeServer},
 			Handler: func(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {

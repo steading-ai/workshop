@@ -295,7 +295,31 @@ func (g *generator) inputs(f *protogen.File, m *protogen.Method, sm *surface.Met
 			positional[fopts.GetPositional()] = append(positional[fopts.GetPositional()], fd)
 			continue
 		}
+		if fopts.GetFlatten() {
+			if fd.Desc.IsList() || fd.Desc.IsMap() || fd.Desc.Kind() != protoreflect.MessageKind || messageFlagType(fd.Desc.Message()) != surface.FlagJSON {
+				g.refuse(f, el, "sets flatten, which only a singular message field that isn't a well-known type takes")
+				continue
+			}
+			for _, sub := range fd.Message.Fields {
+				if outputOnly(sub.Desc) {
+					continue
+				}
+				fl := flag(sub)
+				fl.Field = name + "." + fl.Field
+				fl.Required = fl.Required && required(fd.Desc)
+				sm.Flags = append(sm.Flags, fl)
+			}
+			continue
+		}
 		sm.Flags = append(sm.Flags, flag(fd))
+	}
+	seen := map[string]string{}
+	for _, fl := range sm.Flags {
+		if other, ok := seen[fl.Name]; ok {
+			g.refuse(f, m.Input.Desc.FullName(), "gives two fields the flag --%s: %s and %s", fl.Name, other, fl.Field)
+			continue
+		}
+		seen[fl.Name] = fl.Field
 	}
 	positions := slices.Sorted(maps.Keys(positional))
 	for i, pos := range positions {
@@ -415,8 +439,8 @@ func (g *generator) strayAnnotations(f *protogen.File) {
 			if !requests[m.Desc.FullName()] {
 				for _, fd := range m.Fields {
 					fopts, _ := proto.GetExtension(fd.Desc.Options(), surfacev1.E_Field).(*surfacev1.FieldSurface)
-					if fopts != nil && (fopts.Positional != nil || fopts.GetMaxPageSize() != 0) {
-						g.refuse(f, fd.Desc.FullName(), "sets positional or max_page_size, but its message is no method's request, so nothing reads them")
+					if fopts != nil && (fopts.Positional != nil || fopts.GetMaxPageSize() != 0 || fopts.GetFlatten()) {
+						g.refuse(f, fd.Desc.FullName(), "sets positional, max_page_size or flatten, but its message is no method's request, so nothing reads them")
 					}
 				}
 			}

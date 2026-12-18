@@ -373,7 +373,9 @@ func (b *builder) build(cmd *cobra.Command, m surface.Method, inv *invocation, a
 		if err != nil {
 			return fmt.Errorf("--%s: %w", v.flag.Name, err)
 		}
-		obj[v.flag.Field] = raw
+		if err := set(obj, v.flag.Field, raw); err != nil {
+			return fmt.Errorf("--%s: %w", v.flag.Name, err)
+		}
 	}
 	data, err := json.Marshal(obj)
 	if err != nil {
@@ -415,11 +417,45 @@ func (b *builder) build(cmd *cobra.Command, m surface.Method, inv *invocation, a
 	return nil
 }
 
-// given reports whether the command line gave field a value other than
-// null.
+// set puts raw at field in obj. A flattened field's flag names a path,
+// such as secret.key, whose message it sets the field of, keeping what
+// --file gave the message's other fields.
+func set(obj map[string]json.RawMessage, field string, raw json.RawMessage) error {
+	parent, sub, nested := strings.Cut(field, ".")
+	if !nested {
+		obj[field] = raw
+		return nil
+	}
+	inner := map[string]json.RawMessage{}
+	if prev, ok := obj[parent]; ok && string(prev) != "null" {
+		if err := json.Unmarshal(prev, &inner); err != nil || inner == nil {
+			return fmt.Errorf("the request's %s isn't a JSON object", parent)
+		}
+	}
+	if err := set(inner, sub, raw); err != nil {
+		return err
+	}
+	data, err := json.Marshal(inner)
+	if err != nil {
+		return err
+	}
+	obj[parent] = data
+	return nil
+}
+
+// given reports whether the command line gave field, a path for a
+// flattened field's flag, a value other than null.
 func given(obj map[string]json.RawMessage, field string) bool {
-	raw, ok := obj[field]
-	return ok && string(raw) != "null"
+	parent, sub, nested := strings.Cut(field, ".")
+	raw, ok := obj[parent]
+	if !ok || string(raw) == "null" {
+		return false
+	}
+	if !nested {
+		return true
+	}
+	var inner map[string]json.RawMessage
+	return json.Unmarshal(raw, &inner) == nil && given(inner, sub)
 }
 
 // withHooked returns the request as given, as a JSON object, with the
