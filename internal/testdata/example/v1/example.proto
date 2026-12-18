@@ -302,7 +302,10 @@ message UpdateThingTagRequest {
     (steading.surface.v1.field).positional = 0
   ];
   // tag holds the new values of the fields update_mask names.
-  ThingTag tag = 2 [(steading.surface.v1.field).flatten = true];
+  ThingTag tag = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (steading.surface.v1.field).flatten = true
+  ];
   // update_mask names the fields of tag to change; the runtimes derive it
   // from the fields given when omitted.
   google.protobuf.FieldMask update_mask = 3;

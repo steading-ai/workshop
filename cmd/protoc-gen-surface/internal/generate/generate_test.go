@@ -208,6 +208,19 @@ var _ = Describe("The example's table", Label("unit"), func() {
 		Expect(names(things["UpdateThingTag"])).To(ContainElement("slug"))
 	})
 
+	It("requires none of a flattened resource's flags on an update, which changes only what it is given", func() {
+		for _, fl := range things["UpdateThingTag"].Flags {
+			Expect(fl.Required).To(BeFalse(), fl.Name)
+		}
+		var required []string
+		for _, fl := range things["CreateThingTag"].Flags {
+			if fl.Required {
+				required = append(required, fl.Name)
+			}
+		}
+		Expect(required).To(Equal([]string{"thing-id", "label"}))
+	})
+
 	It("marks reads, mutations and destruction", func() {
 		Expect(things["GetThing"].ReadOnly).To(BeTrue())
 		Expect(things["CreateThing"].ReadOnly).To(BeFalse())

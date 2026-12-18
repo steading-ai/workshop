@@ -191,8 +191,8 @@ func (g *generator) method(f *protogen.File, s *protogen.Service, mode surface.M
 		}
 	}
 
-	g.inputs(f, m, &sm)
 	sm.UpdateMask = updateMask(m)
+	g.inputs(f, m, &sm)
 
 	tool := false
 	switch opts.GetMcp() {
@@ -314,7 +314,10 @@ func (g *generator) inputs(f *protogen.File, m *protogen.Method, sm *surface.Met
 					continue
 				}
 				fl.Field = name + "." + fl.Field
-				fl.Required = fl.Required && required(fd.Desc)
+				// An update changes only the fields it is given (AIP-134), so
+				// the resource's own REQUIRED fields aren't the update's.
+				partial := sm.UpdateMask != nil && sm.UpdateMask.Resource == name
+				fl.Required = fl.Required && required(fd.Desc) && !partial
 				sm.Flags = append(sm.Flags, fl)
 			}
 			continue

@@ -25,7 +25,8 @@
     }
   },
   "required": [
-    "tag_id"
+    "tag_id",
+    "tag"
   ],
   "additionalProperties": false,
   "$defs": {
