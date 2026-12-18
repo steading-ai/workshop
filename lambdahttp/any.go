@@ -10,15 +10,16 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 )
 
-// Any returns a Lambda handler serving h from whichever event it is
-// invoked with: an HTTP API's payload format 2.0 event, whose version is
-// "2.0", buffered as HTTPAPI serves it, and any other as a REST API's
-// proxy event, streamed as RESTStream serves it. One function can then
-// sit behind an HTTP API and a REST API's STREAM route at once. The
-// streamed response is an io.Reader, which aws-lambda-go sends as the
-// body as it is read.
-func Any(h http.Handler) func(context.Context, json.RawMessage) (any, error) {
-	httpAPI, stream := HTTPAPI(h), RESTStream(h)
+// Any returns a Lambda handler serving whichever event it is invoked
+// with: an HTTP API's payload format 2.0 event, whose version is "2.0",
+// from buffered as HTTPAPI serves it, and any other as a REST API's proxy
+// event, from streamed as RESTStream serves it. One function can then sit
+// behind an HTTP API and a REST API's STREAM route at once, with a handler
+// for each, since what a buffered response can serve may differ from what
+// a streamed one can. The streamed response is an io.Reader, which
+// aws-lambda-go sends as the body as it is read.
+func Any(buffered, streamed http.Handler) func(context.Context, json.RawMessage) (any, error) {
+	httpAPI, stream := HTTPAPI(buffered), RESTStream(streamed)
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var shape struct {
 			Version string `json:"version"`
