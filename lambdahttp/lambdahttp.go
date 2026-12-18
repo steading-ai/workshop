@@ -5,7 +5,10 @@
 //   - HTTPAPI serves an HTTP API's payload format 2.0 events, buffered;
 //   - RESTProxy serves a REST API's proxy events, buffered;
 //   - RESTStream serves a REST API's proxy events in STREAM response
-//     transfer mode, sending the body as the handler flushes it.
+//     transfer mode, sending the body as the handler flushes it;
+//   - Any serves either an HTTP API's or a REST API's event, whichever
+//     it is invoked with, the first as HTTPAPI and the second as
+//     RESTStream.
 //
 // Request bodies reach the handler exactly as API Gateway delivered them,
 // base64-decoded when flagged and never decompressed, so a gzip body
