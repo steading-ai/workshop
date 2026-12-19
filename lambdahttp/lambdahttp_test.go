@@ -198,6 +198,7 @@ var _ = Describe("RESTProxy", Label("unit"), func() {
 		Entry("through a custom domain's base path mapping, which the event's path keeps",
 			"/stream/thresh.v1.EventService/WatchEvents", "/{proxy+}", map[string]string{"proxy": "thresh.v1.EventService/WatchEvents"}, "/thresh.v1.EventService/WatchEvents"),
 		Entry("a literal resource", "/stream/health", "/health", nil, "/health"),
+		Entry("the mapping's root", "/stream", "/", nil, "/"),
 		Entry("several parameters", "/v1/orgs/o1/files/a/b.txt", "/orgs/{org}/files/{path+}", map[string]string{"org": "o1", "path": "a/b.txt"}, "/orgs/o1/files/a/b.txt"),
 		Entry("a parameter that needs escaping, which the event holds decoded", "/x/a%20b", "/{proxy+}", map[string]string{"proxy": "a b"}, "/a%20b"),
 		Entry("no resource, at the event's path", "/plain/path", "", nil, "/plain/path"),

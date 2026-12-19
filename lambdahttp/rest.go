@@ -43,10 +43,11 @@ func restRequest(ctx context.Context, e events.APIGatewayProxyRequest) (*http.Re
 }
 
 // apiPath is the request's path relative to the API: the event's resource
-// with each {name} and {name+} replaced by its path parameter. The event's
-// path holds a custom domain's base path besides, when the request came
-// through a base-path mapping, which the API's routes don't. An event with
-// no resource is served at its path.
+// with each {name} and {name+} replaced by its path parameter. It leaves
+// out the base path of a custom domain's API mapping
+// (https://docs.aws.amazon.com/apigateway/latest/developerguide/rest-api-mappings.html),
+// which the event's path keeps. An event with no resource is served at its
+// path.
 func apiPath(e events.APIGatewayProxyRequest) string {
 	if e.Resource == "" {
 		return e.Path
