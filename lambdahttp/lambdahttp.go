@@ -21,8 +21,10 @@
 // informational and dropped, and a response with no Content-Type gets one
 // sniffed from its first bytes. API Gateway refuses a streamed response
 // whose metadata, the status and headers, exceeds 16 KB; RESTStream doesn't
-// check. A REST API's path is the event's path, which under a custom
-// domain's base path mapping includes that base path.
+// check. A REST API's request is served at its path relative to the API,
+// the event's resource with its path parameters filled in: the event's
+// path also holds a custom domain's base path, when the request came
+// through a base path mapping.
 //
 // Streaming is unverified end to end. The Lambda custom runtime
 // documentation lists a Lambda-Runtime-Function-Response-Mode: streaming

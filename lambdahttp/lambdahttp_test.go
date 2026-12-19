@@ -183,6 +183,25 @@ var _ = Describe("RESTProxy", Label("unit"), func() {
 		Expect(res.MultiValueHeaders).To(HaveKeyWithValue("X-Out", []string{"1", "2"}))
 		Expect(res.Body).To(Equal(`{}`))
 	})
+
+	DescribeTable("serves a request at its path relative to the API, the resource with its path parameters filled in",
+		func(path, resource string, params map[string]string, want string) {
+			var s seen
+			h := lambdahttp.RESTProxy(recording(&s, func(http.ResponseWriter, *http.Request) {}))
+			e := fixture[events.APIGatewayProxyRequest]("rest-proxy.json")
+			e.Path, e.Resource, e.PathParameters = path, resource, params
+			e.MultiValueQueryStringParameters, e.QueryStringParameters = nil, nil
+			_, err := h(invocation(), e)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(s.uri).To(Equal(want))
+		},
+		Entry("through a custom domain's base path mapping, which the event's path keeps",
+			"/stream/thresh.v1.EventService/WatchEvents", "/{proxy+}", map[string]string{"proxy": "thresh.v1.EventService/WatchEvents"}, "/thresh.v1.EventService/WatchEvents"),
+		Entry("a literal resource", "/stream/health", "/health", nil, "/health"),
+		Entry("several parameters", "/v1/orgs/o1/files/a/b.txt", "/orgs/{org}/files/{path+}", map[string]string{"org": "o1", "path": "a/b.txt"}, "/orgs/o1/files/a/b.txt"),
+		Entry("a parameter that needs escaping, which the event holds decoded", "/x/a%20b", "/{proxy+}", map[string]string{"proxy": "a b"}, "/a%20b"),
+		Entry("no resource, at the event's path", "/plain/path", "", nil, "/plain/path"),
+	)
 })
 
 var _ = Describe("RESTStream", Label("unit"), func() {
