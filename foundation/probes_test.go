@@ -102,6 +102,11 @@ func lintProbe(ctx context.Context, rule string, vars gkf.Vars, requires ...stri
 	return out
 }
 
+// storeSDK is what the store-boundary probe requires: the SDK, and
+// smithy-go at Workshop's version. The SDK alone would select the older
+// smithy-go it asks for, which the module cache need not hold.
+var storeSDK = []string{"github.com/aws/aws-sdk-go-v2/service/dynamodb", "github.com/aws/smithy-go"}
+
 var _ = Describe("each rule, against a probe that breaks it", Label("unit"), func() {
 	It("no-testing-package: refuses testing in a spec, not in a suite bootstrap or a fuzz target", func(ctx SpecContext) {
 		out := lintProbe(ctx, "no-testing-package", nil)
@@ -112,7 +117,7 @@ var _ = Describe("each rule, against a probe that breaks it", Label("unit"), fun
 	}, NodeTimeout(5*60e9))
 
 	It("store-boundary: refuses the SDK and its subpackages outside store_package", func(ctx SpecContext) {
-		out := lintProbe(ctx, "store-boundary", gkf.Vars{"store_package": "example.test/probe/internal/store"}, "github.com/aws/aws-sdk-go-v2/service/dynamodb")
+		out := lintProbe(ctx, "store-boundary", gkf.Vars{"store_package": "example.test/probe/internal/store"}, storeSDK...)
 		Expect(out).To(ContainSubstring("internal/other/other.go"))
 		Expect(out).To(ContainSubstring("internal/types/types.go"))
 		Expect(out).To(ContainSubstring("store-boundary"))
@@ -120,7 +125,7 @@ var _ = Describe("each rule, against a probe that breaks it", Label("unit"), fun
 	}, NodeTimeout(5*60e9))
 
 	It("store-boundary: allows the SDK in the paths store_sdk_also names", func(ctx SpecContext) {
-		out := lintProbe(ctx, "store-boundary", gkf.Vars{"store_package": "example.test/probe/internal/store", "store_sdk_also": "internal/other/**"}, "github.com/aws/aws-sdk-go-v2/service/dynamodb")
+		out := lintProbe(ctx, "store-boundary", gkf.Vars{"store_package": "example.test/probe/internal/store", "store_sdk_also": "internal/other/**"}, storeSDK...)
 		Expect(out).NotTo(ContainSubstring("internal/other/other.go"))
 		Expect(out).To(ContainSubstring("internal/types/types.go"))
 		Expect(out).To(ContainSubstring("only example.test/probe/internal/store and internal/other/** may use"))
@@ -187,7 +192,9 @@ var _ = Describe("each rule, against a probe that breaks it", Label("unit"), fun
 		root, err := filepath.Abs("..")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.test/probe\n\ngo 1.27.4\n\nrequire github.com/steading-ai/workshop v0.0.0\n\nreplace github.com/steading-ai/workshop => "+root+"\n"), 0o644)).To(Succeed())
-		out, err := inProbe(ctx, dir, "go", "mod", "tidy")
+		// -e, since tidy also looks for modules that only the tests of
+		// dependencies import, which the module cache need not hold.
+		out, err := inProbe(ctx, dir, "go", "mod", "tidy", "-e")
 		Expect(err).NotTo(HaveOccurred(), out)
 		out, err = inProbe(ctx, dir, "go", "test", "./...")
 		Expect(err).To(HaveOccurred(), out)
