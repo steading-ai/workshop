@@ -1,6 +1,6 @@
 # Consuming Workshop
 
-Workshop has no remote. A consumer, such as Thresh, requires tagged versions of `github.com/steading-ai/workshop` and resolves them through a file-system Go module proxy that `go tool devtool release-local` publishes into. Pinned versions in `go.mod` and `go.sum` make a consumer's build reproducible, which a `replace` directive or `go.work` would not.
+A consumer, such as Thresh, requires tagged versions of `github.com/steading-ai/workshop` and resolves them through a file-system Go module proxy that `go tool devtool release-local` publishes into. Pinned versions in `go.mod` and `go.sum` make a consumer's build reproducible, which a `replace` directive or `go.work` would not.
 
 ## The proxy directory
 
@@ -22,7 +22,7 @@ A consumer that must work offline replaces `direct` with `off` once its modules 
 
 ## Why not GOPRIVATE
 
-`GOPRIVATE` implies both `GONOPROXY` and `GONOSUMDB` for its patterns (<https://go.dev/ref/mod#private-module-privacy>). `GONOPROXY` makes the go command skip every proxy, the file proxy included, and fetch Workshop directly from its version control origin, which doesn't exist. Set `GONOSUMDB` alone.
+`GOPRIVATE` implies both `GONOPROXY` and `GONOSUMDB` for its patterns (<https://go.dev/ref/mod#private-module-privacy>). `GONOPROXY` makes the go command skip every proxy, the file proxy included, and fetch Workshop directly from GitHub. Set `GONOSUMDB` alone.
 
 ## Requiring a version
 

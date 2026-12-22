@@ -70,12 +70,15 @@ run = ["go", "run", "./cmd/surface"]
 	})
 
 	It("runs a label devtool.toml's [test] table adds, with a container runtime", func() {
+		// devtool test --label unit runs this spec with UnreachableDocker.
+		GinkgoT().Setenv("DOCKER_HOST", "unix:///run/spec/docker.sock")
 		c, err := devtool.ParseConfig([]byte("[test]\nlabels = [\"e2e\", \"load\"]\n"))
 		Expect(err).NotTo(HaveOccurred())
 		cmd, err := devtool.TestCommand(context.Background(), "root", "e2e", c.Test.Labels)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cmd.Args).To(Equal([]string{"go", "tool", "ginkgo", "-r", "--label-filter=e2e"}))
 		Expect(cmd.Dir).To(Equal("root"))
+		Expect(cmd.Env).To(ContainElement("DOCKER_HOST=unix:///run/spec/docker.sock"))
 		Expect(cmd.Env).NotTo(ContainElement("DOCKER_HOST=" + devtool.UnreachableDocker))
 		_, err = devtool.TestCommand(context.Background(), "root", "acceptance", c.Test.Labels)
 		Expect(err).To(MatchError(ContainSubstring(`unknown label "acceptance"`)))
