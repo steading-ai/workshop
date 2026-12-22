@@ -3,7 +3,7 @@ import "hk:/Builtins.pkl"
 
 // One step per check tool, so hk runs them concurrently and each only when a
 // file it covers is selected. These create the check, fix and pre-commit
-// hooks. There is no remote and no CI: `hk check --all` is the whole check.
+// hooks. CI runs `hk check --all` too (docs/ci.md).
 steps {
     ["golangci-lint"] = Builtins.golangci_lint
     ["go-vet"] = Builtins.go_vet

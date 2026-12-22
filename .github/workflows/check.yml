@@ -1,0 +1,72 @@
+# Checks every pull request and every push to main: the lint the pre-commit
+# hook applies locally, that go.mod and the generated files are current, and
+# every spec. See docs/ci.md.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# A newer push to a pull request supersedes its last run. Each push to main
+# is checked to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: check
+    runs-on: blacksmith-8vcpu-ubuntu-2604
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: useblacksmith/checkout@v1.8.3
+        with:
+          persist-credentials: false
+
+      # The Go module cache is not on a sticky disk: some specs resolve
+      # modules from it alone, and must pass with only what this run
+      # downloads.
+      - uses: useblacksmith/stickydisk@v1.8.0
+        with:
+          key: ${{ github.repository }}-mise
+          path: ~/.local/share/mise
+      - uses: useblacksmith/stickydisk@v1.8.0
+        with:
+          key: ${{ github.repository }}-golangci-lint
+          path: ~/.cache/golangci-lint
+
+      # Every tool comes from mise.toml, at the version a developer runs.
+      # The tools are on a sticky disk, so the action caches nothing itself.
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          cache: false
+
+      # Also downloads the modules the foundation's specs tidy with, which
+      # they do offline.
+      - run: go mod tidy -diff
+
+      - run: hk check --all
+
+      - run: go tool devtool check-generated
+
+      - run: go tool devtool test --label unit
+
+      # The foundation's acceptance spec takes Workshop's latest release from
+      # a file proxy (docs/consuming.md). A module cache's download directory
+      # is one: https://go.dev/ref/mod#module-cache
+      - name: Fetch the latest release into a file proxy
+        env:
+          GOMODCACHE: ${{ runner.temp }}/release
+          GOPROXY: direct
+          GONOSUMDB: github.com/steading-ai/*
+        run: |
+          go mod download github.com/steading-ai/workshop@latest
+          echo "STEADING_GOPROXY_DIR=$GOMODCACHE/cache/download" >> "$GITHUB_ENV"
+
+      # The emulators run on the runner's Docker.
+      - run: go tool devtool test --label integration

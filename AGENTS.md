@@ -2,7 +2,7 @@
 
 Workshop is the Go module of engineering capabilities that Steading products share: libraries, generators, linters and test utilities. Groundskeeper, the engine that makes a versioned engineering foundation executable with `gk init` and `gk apply`, belongs under `groundskeeper/`, and Steading's own foundation under `foundation/`. Read `docs/requirements.md` for the numbered requirements and `docs/adr/` for the decisions, starting with `docs/adr/0001-repository.md`.
 
-The repository is local only. It has no remote and never gets one; consumers resolve it through local tags and a file-system Go proxy.
+Changes land on `main` through pull requests, which CI checks (`docs/ci.md`). Releases are local: consumers resolve them through tags and a file-system Go proxy (`docs/consuming.md`).
 
 ## Landing work
 
@@ -11,8 +11,8 @@ Each unit of work is a skift node, and its number names the branch. Follow these
 1. Branch `workshop-<node number>` from a current `main`.
 2. Commit small, coherent changes with conventional-commit messages.
 3. Run `hk check --all` and the test labels the node names until they pass.
-4. Rebase onto `main` and fast-forward `main` to the branch.
-5. Never push. Never add a remote.
+4. Push the branch and open a pull request against `main`. Never push to `main` itself.
+5. Merge only once every check on the pull request passes.
 
 Acceptance criteria are commands. A node is done when each of its criteria runs and passes, not when the code looks finished.
 
