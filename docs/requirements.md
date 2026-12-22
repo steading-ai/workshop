@@ -5,7 +5,7 @@ Workshop's requirements, numbered for traceability. A retired requirement keeps 
 ## Repository
 
 - **WR1** Workshop is one Go module, `github.com/steading-ai/workshop`. No package imports a product module, and a dependency heavier than the standard library lives only in the leaf package that needs it.
-- **WR2** `go tool devtool release-local` tags the next version and publishes the module to a file-system Go proxy in one command. A consumer resolves it with `GOPROXY=file://…` and `GONOSUMDB=github.com/steading-ai/*`.
+- **WR2** `go tool devtool prepare-release` writes the next version for a pull request, and `go tool devtool release-local` tags the merged commit and publishes the module to a file-system Go proxy (`docs/releasing.md`). A consumer resolves it with `GOPROXY=file://…` and `GONOSUMDB=github.com/steading-ai/*`.
 - **WR3** `hk check --all` runs every check, and Ginkgo and Gomega specs carry the labels `unit` and `integration`. Unit specs cannot reach a container runtime.
 
 ## Contract and generation

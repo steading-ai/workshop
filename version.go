@@ -1,7 +1,7 @@
 // Package workshop holds the version of the Workshop module.
 //
-// The constants below are owned by `go tool devtool release-local`, which
-// sets them when it tags a release. Don't edit them by hand.
+// The constants below are owned by `go tool devtool prepare-release`, and
+// release-local tags the version they say. Don't edit them by hand.
 package workshop
 
 import "github.com/steading-ai/workshop/version"

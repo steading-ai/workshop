@@ -77,6 +77,12 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 		Expect(os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644)).To(Succeed())
 	}
+	// prepare lands the next version's constants on the current branch.
+	prepare := func(args ...string) {
+		out, err := devtool(append([]string{"prepare-release"}, args...)...)
+		Expect(err).NotTo(HaveOccurred(), out)
+		gitIn("commit", "--quiet", "-am", "chore(release): next version")
+	}
 	tags := func() []string { return strings.Fields(gitIn("tag", "--list")) }
 
 	BeforeEach(func() {
@@ -99,13 +105,16 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 	}
 
 	It("releases the next minor version, publishes it from the tag, and a scratch module resolves it", func() {
+		prepare()
+		head := gitIn("rev-parse", "HEAD")
 		out, err := devtool("release-local")
 		Expect(err).NotTo(HaveOccurred(), out)
 		Expect(out).To(ContainSubstring("released v0.1.0"))
 
 		Expect(tags()).To(Equal([]string{"v0.1.0"}))
 		Expect(gitIn("cat-file", "-t", "v0.1.0")).To(Equal("tag"), "an annotated tag")
-		Expect(gitIn("log", "-1", "--format=%s", "v0.1.0")).To(Equal("chore(release): v0.1.0"))
+		Expect(gitIn("rev-parse", "HEAD")).To(Equal(head), "no commit of its own")
+		Expect(gitIn("rev-parse", "v0.1.0^{commit}")).To(Equal(head))
 		Expect(gitIn("show", "v0.1.0:version.go")).To(ContainSubstring("minor = 1"))
 
 		at := filepath.Join(proxyDir, "example.test", "mod", "@v")
@@ -120,6 +129,7 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 	})
 
 	It("publishes what the tag names, not the working tree", func() {
+		prepare()
 		write("untracked.go", "package mod\n")
 		out, err := devtool("release-local")
 		Expect(err).NotTo(HaveOccurred(), out)
@@ -135,11 +145,14 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 	})
 
 	It("releases twice with increasing versions, both listed", func() {
+		prepare()
 		out, err := devtool("release-local")
 		Expect(err).NotTo(HaveOccurred(), out)
-		out, err = devtool("release-local", "--patch")
+		prepare("--patch")
+		out, err = devtool("release-local")
 		Expect(err).NotTo(HaveOccurred(), out)
 		Expect(out).To(ContainSubstring("released v0.1.1"))
+		prepare()
 		out, err = devtool("release-local")
 		Expect(err).NotTo(HaveOccurred(), out)
 		Expect(out).To(ContainSubstring("released v0.2.0"))
@@ -152,6 +165,7 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 
 	It("releases above the highest tag, as in the work order's scenario", func() {
 		gitIn("tag", "-a", "v0.2.0", "-m", "v0.2.0")
+		prepare()
 		out, err := devtool("release-local")
 		Expect(err).NotTo(HaveOccurred(), out)
 		Expect(out).To(ContainSubstring("released v0.3.0"))
@@ -177,8 +191,9 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 		Entry("another branch", func() { gitIn("switch", "--quiet", "-c", "feature") }, "HEAD is feature, not main"),
 		Entry("a detached HEAD", func() { gitIn("switch", "--quiet", "--detach") }, "HEAD is a detached HEAD, not main"),
 		Entry("a tag that already exists off main", func() {
-			// main's constants still say 0.0.0, and v0.1.0 was cut from a
-			// branch main never merged, so main computes v0.1.0 again.
+			// v0.1.0 was cut from a branch main never merged, so main
+			// still takes it for the next version.
+			prepare()
 			gitIn("switch", "--quiet", "-c", "elsewhere")
 			write("other.go", "package mod\n")
 			gitIn("add", "other.go")
@@ -186,12 +201,50 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 			gitIn("tag", "-a", "v0.1.0", "-m", "v0.1.0")
 			gitIn("switch", "--quiet", "main")
 		}, "tag v0.1.0 already exists"),
+		Entry("constants that say no next version", func() {}, "version.go says v0.0.0, but the next release is v0.1.0 or v0.0.1"),
+		Entry("a version already released", func() {
+			prepare()
+			gitIn("tag", "-a", "v0.1.0", "-m", "v0.1.0")
+		}, "version.go says v0.1.0, but the next release is v0.2.0 or v0.1.1"),
+		Entry("a commit origin's main lacks", func() {
+			gitIn("update-ref", "refs/remotes/origin/main", "HEAD")
+			prepare()
+		}, "main has 1 commits that origin/main does not"),
 	)
 
-	It("refuses before committing or tagging when the proxy already has the version", func() {
+	It("releases a main that is on origin", func() {
+		prepare()
+		gitIn("update-ref", "refs/remotes/origin/main", "HEAD")
+		out, err := devtool("release-local")
+		Expect(err).NotTo(HaveOccurred(), out)
+		Expect(out).To(ContainSubstring("released v0.1.0"))
+	})
+
+	Describe("prepare-release", func() {
+		It("writes the constants on any branch, and commits and tags nothing", func() {
+			gitIn("switch", "--quiet", "-c", "feature")
+			head := gitIn("rev-parse", "HEAD")
+			out, err := devtool("prepare-release")
+			Expect(err).NotTo(HaveOccurred(), out)
+			Expect(out).To(ContainSubstring("version.go says v0.1.0"))
+			Expect(gitIn("rev-parse", "HEAD")).To(Equal(head))
+			Expect(tags()).To(BeEmpty())
+			Expect(gitIn("diff", "--name-only")).To(Equal("version.go"))
+		})
+
+		It("refuses a dirty tree", func() {
+			write("go.mod", "module "+modulePath+"\n\ngo 1.27\n\n// edited\n")
+			out, err := devtool("prepare-release")
+			Expect(err).To(HaveOccurred())
+			Expect(out).To(ContainSubstring("uncommitted changes"))
+		})
+	})
+
+	It("refuses before tagging when the proxy already has the version", func() {
 		at := filepath.Join(proxyDir, "example.test", "mod", "@v")
 		Expect(os.MkdirAll(at, 0o755)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(at, "v0.1.0.zip"), []byte("elsewhere"), 0o644)).To(Succeed())
+		prepare()
 		head := gitIn("rev-parse", "HEAD")
 		out, err := devtool("release-local")
 		Expect(err).To(HaveOccurred())
@@ -201,16 +254,8 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 		Expect(gitIn("status", "--porcelain")).To(BeEmpty())
 	})
 
-	It("releases when the constants already say the next version", func() {
-		write("version.go", strings.Replace(versionFile, "minor = 0", "minor = 1", 1))
-		gitIn("commit", "--quiet", "-am", "set the version by hand")
-		out, err := devtool("release-local")
-		Expect(err).NotTo(HaveOccurred(), out)
-		Expect(out).To(ContainSubstring("released v0.1.0"))
-		Expect(gitIn("log", "-1", "--format=%s", "v0.1.0")).To(Equal("chore(release): v0.1.0"))
-	})
-
 	It("leaves an existing tag where it was", func() {
+		prepare()
 		gitIn("switch", "--quiet", "-c", "elsewhere")
 		write("other.go", "package mod\n")
 		gitIn("add", "other.go")

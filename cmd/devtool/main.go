@@ -1,6 +1,6 @@
 // Command devtool runs Workshop's development tasks, as `go tool devtool
-// <command>`: generate, check-generated, test, footprint, version and
-// release-local.
+// <command>`: generate, check-generated, test, footprint, version,
+// prepare-release and release-local.
 package main
 
 import (
@@ -39,7 +39,7 @@ func root() *cobra.Command {
 		SilenceErrors: true,
 	}
 	cmd.CompletionOptions.DisableDefaultCmd = true
-	cmd.AddCommand(generateCmd(), checkGeneratedCmd(), testCmd(), footprintCmd(), versionCmd(), releaseCmd())
+	cmd.AddCommand(generateCmd(), checkGeneratedCmd(), testCmd(), footprintCmd(), versionCmd(), prepareReleaseCmd(), releaseCmd())
 	return cmd
 }
 
@@ -169,11 +169,33 @@ func versionCmd() *cobra.Command {
 	return cmd
 }
 
-func releaseCmd() *cobra.Command {
+func prepareReleaseCmd() *cobra.Command {
 	var patch bool
 	cmd := &cobra.Command{
+		Use:   "prepare-release",
+		Short: "Write the next version into version.go, for a pull request that release-local tags once merged",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			root, _, err := repo(cmd, false)
+			if err != nil {
+				return err
+			}
+			v, err := devtool.PrepareRelease(cmd.Context(), root, patch)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s says %s: land it on main, then run release-local there\n", devtool.VersionFile, v)
+			return err
+		},
+	}
+	cmd.Flags().BoolVar(&patch, "patch", false, "prepare the next patch instead of the next minor version")
+	return cmd
+}
+
+func releaseCmd() *cobra.Command {
+	return &cobra.Command{
 		Use:   "release-local",
-		Short: "Tag the next version on a clean main and publish it to the file proxy",
+		Short: "Tag a clean main with the version in version.go and publish it to the file proxy",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root, _, err := repo(cmd, false)
@@ -184,7 +206,7 @@ func releaseCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			v, err := devtool.Release(cmd.Context(), root, devtool.ReleaseOptions{Patch: patch, ProxyDir: dir})
+			v, err := devtool.Release(cmd.Context(), root, dir)
 			if err != nil {
 				return err
 			}
@@ -192,6 +214,4 @@ func releaseCmd() *cobra.Command {
 			return err
 		},
 	}
-	cmd.Flags().BoolVar(&patch, "patch", false, "release the next patch instead of the next minor version")
-	return cmd
 }
