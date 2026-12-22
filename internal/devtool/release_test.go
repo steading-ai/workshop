@@ -40,6 +40,11 @@ var _ = Describe("devtool against a git repository", Label("integration"), Order
 	// and module cache.
 	isolated := func(extra ...string) []string {
 		home := GinkgoT().TempDir()
+		// With telemetry on, go leaves a process behind that writes to
+		// home while the spec's cleanup deletes it.
+		telemetry := filepath.Join(home, ".config", "go", "telemetry")
+		Expect(os.MkdirAll(telemetry, 0o755)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(telemetry, "mode"), []byte("off\n"), 0o644)).To(Succeed())
 		var cache []string
 		if c := os.Getenv("GOCACHE"); c != "" {
 			cache = []string{"GOCACHE=" + c}
