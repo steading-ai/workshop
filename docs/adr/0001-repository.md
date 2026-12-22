@@ -15,7 +15,7 @@ The repository is public on GitHub, and changes land on `main` through pull requ
 3. **No product module is imported.** Workshop serves products; it never depends on one.
 4. **Heavier dependencies live only in leaf packages.** A package that needs a dependency beyond the standard library is a leaf that nothing else in Workshop has to import to get unrelated capabilities. The allowlist below is the whole set of third-party modules; `.golangci.yml` enforces it with depguard, and adding a module means amending this ADR first.
 5. **`groundskeeper/` is isolated.** The engine names nothing of Steading and imports no Workshop package outside `groundskeeper/`, so it could serve another organisation's foundation. Third-party modules from the allowlist are allowed. Depguard and a spec enforce this (WR12).
-6. **Releases are local.** `go tool devtool release-local` tags a version and publishes the module to a file-system Go proxy. A consumer sets `GOPROXY=file://…` and `GONOSUMDB=github.com/steading-ai/*`. There is no `replace` and no `go.work` in consumers.
+6. **Releases are local.** `go tool devtool release-local` tags the version that a pull request landed on `main` (`docs/releasing.md`) and publishes the module to a file-system Go proxy. A consumer sets `GOPROXY=file://…` and `GONOSUMDB=github.com/steading-ai/*`. There is no `replace` and no `go.work` in consumers.
 
 ### Dependency allowlist
 
