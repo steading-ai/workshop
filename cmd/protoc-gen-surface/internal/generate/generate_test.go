@@ -91,6 +91,13 @@ var _ = DescribeTable("Refusals", Label("unit"),
 			Expect(err.Error()).To(ContainSubstring(want))
 		}
 	},
+	Entry("a flattened field whose flag clashes with another field's", "flatten_clash",
+		"refusals.flatten_clash.TagThingRequest: gives two fields the flag --label: tag.label and label"),
+	Entry("a flattened field whose flag takes a name the CLI keeps", "flatten_reserved",
+		"refusals.flatten_reserved.PutBlobRequest.blob: flattens field file into the flag --file, which the CLI keeps for itself"),
+	Entry("flatten on a field that isn't a plain message", "flatten_scalar",
+		"refusals.flatten_scalar.GetThingRequest.name: sets flatten, which only a singular message field",
+		"refusals.flatten_scalar.GetThingRequest.at: sets flatten"),
 	Entry("a positional that names no field", "positional_gap",
 		"refusals.positional_gap.GetGapRequest: positional 1 names no field"),
 	Entry("a positional claimed twice", "positional_twice",
@@ -114,7 +121,7 @@ var _ = DescribeTable("Refusals", Label("unit"),
 	Entry("an empty command path", "empty_command_path",
 		`refusals.empty_command_path.BlankService.GetThing: command path "" isn't lower-case words`),
 	Entry("positional on a message no method takes", "stray_positional",
-		"refusals.stray_positional.Filter.name: sets positional or max_page_size, but its message is no method's request"),
+		"refusals.stray_positional.Filter.name: sets positional, max_page_size or flatten, but its message is no method's request"),
 	Entry("a stream tool with nothing to resume from", "stream_tool_no_cursor",
 		"refusals.stream_tool_no_cursor.FollowService.WatchThing: is a server-streaming tool, so its request needs a string field after"),
 	Entry("a command path that also leads to another", "command_leaf_and_group",
@@ -169,6 +176,49 @@ var _ = Describe("The example's table", Label("unit"), func() {
 		}
 		Expect(priority.Type).To(Equal(surface.FlagEnum))
 		Expect(priority.Enum).To(Equal([]string{"p0", "p1", "p2", "p3", "p4"}))
+	})
+
+	It("offers a flattened field's input fields as flags of their own, required where the field and the subfield both are", func() {
+		type flat struct {
+			Name, Field string
+			Required    bool
+		}
+		var got []flat
+		for _, fl := range things["TagThing"].Flags {
+			got = append(got, flat{fl.Name, fl.Field, fl.Required})
+		}
+		Expect(got).To(Equal([]flat{
+			{"thing-id", "tag.thing_id", true},
+			{"label", "tag.label", true},
+			{"color", "tag.color", false},
+			{"slug", "tag.slug", false},
+			{"note", "note", false},
+		}), "tag_id is OUTPUT_ONLY and colour deprecated, so neither has a flag")
+	})
+
+	It("offers a flattened resource's IDENTIFIER as a flag except on a Create method, where the server sets it", func() {
+		names := func(m surface.Method) []string {
+			var out []string
+			for _, fl := range m.Flags {
+				out = append(out, fl.Name)
+			}
+			return out
+		}
+		Expect(names(things["CreateThingTag"])).To(Equal([]string{"thing-id", "label", "color", "request-id"}))
+		Expect(names(things["UpdateThingTag"])).To(ContainElement("slug"))
+	})
+
+	It("requires none of a flattened resource's flags on an update, which changes only what it is given", func() {
+		for _, fl := range things["UpdateThingTag"].Flags {
+			Expect(fl.Required).To(BeFalse(), fl.Name)
+		}
+		var required []string
+		for _, fl := range things["CreateThingTag"].Flags {
+			if fl.Required {
+				required = append(required, fl.Name)
+			}
+		}
+		Expect(required).To(Equal([]string{"thing-id", "label"}))
 	})
 
 	It("marks reads, mutations and destruction", func() {

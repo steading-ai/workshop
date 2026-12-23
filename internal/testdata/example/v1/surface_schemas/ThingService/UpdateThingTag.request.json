@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "example.v1.UpdateThingTagRequest",
+  "type": "object",
+  "description": "UpdateThingTagRequest says which fields of a tag to change.",
+  "properties": {
+    "tag_id": {
+      "description": "tag_id identifies the tag.",
+      "type": "string"
+    },
+    "tag": {
+      "description": "tag holds the new values of the fields update_mask names.",
+      "$ref": "#/$defs/example.v1.ThingTag"
+    },
+    "update_mask": {
+      "description": "update_mask names the fields of tag to change; the runtimes derive it from the fields given when omitted.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "request_id": {
+      "description": "request_id makes the call idempotent; the runtimes mint one when omitted.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tag_id",
+    "tag"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "example.v1.ThingTag": {
+      "type": "object",
+      "description": "ThingTag is one label on one thing.",
+      "properties": {
+        "thing_id": {
+          "description": "thing_id identifies the thing.",
+          "type": "string"
+        },
+        "label": {
+          "description": "label is the label.",
+          "type": "string"
+        },
+        "color": {
+          "description": "color is how the label shows; empty for the default.",
+          "type": "string"
+        },
+        "colour": {
+          "description": "colour isn't used; set color.",
+          "type": "string"
+        },
+        "slug": {
+          "description": "slug names the tag in URLs; the server chooses it on create.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thing_id",
+        "label"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

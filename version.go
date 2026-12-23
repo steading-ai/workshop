@@ -8,7 +8,7 @@ import "github.com/steading-ai/workshop/version"
 
 const (
 	major = 0
-	minor = 10
+	minor = 12
 	patch = 1
 )
 

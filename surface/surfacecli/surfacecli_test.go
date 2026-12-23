@@ -215,6 +215,51 @@ var _ = Describe("Build", Label("unit"), func() {
 		Expect(err).To(MatchError(ContainSubstring("ListThings")))
 	})
 
+	It("assembles a flattened field from its flags", func(ctx SpecContext) {
+		r := run(ctx, "thing", "tag", "--thing-id", "t1", "--label", "urgent", "--note", "n")
+		Expect(r.code).To(Equal(cli.ExitOK), r.stderr)
+		got := svc.Last("TagThing").(*examplev1.TagThingRequest)
+		Expect(got.GetTag().GetThingId()).To(Equal("t1"))
+		Expect(got.GetTag().GetLabel()).To(Equal("urgent"))
+		Expect(got.GetNote()).To(Equal("n"))
+	})
+
+	It("takes a flattened field nested in --file, and a flag sets one subfield, keeping the rest", func(ctx SpecContext) {
+		file := filepath.Join(GinkgoT().TempDir(), "req.json")
+		Expect(os.WriteFile(file, []byte(`{"tag":{"thing_id":"t1","label":"file","color":"red"}}`), 0o600)).To(Succeed())
+		r := run(ctx, "thing", "tag", "--file", file)
+		Expect(r.code).To(Equal(cli.ExitOK), r.stderr)
+		got := svc.Last("TagThing").(*examplev1.TagThingRequest)
+		Expect(got.GetTag().GetLabel()).To(Equal("file"))
+
+		r = run(ctx, "thing", "tag", "--file", file, "--label", "flag")
+		Expect(r.code).To(Equal(cli.ExitOK), r.stderr)
+		got = svc.Last("TagThing").(*examplev1.TagThingRequest)
+		Expect(got.GetTag().GetThingId()).To(Equal("t1"))
+		Expect(got.GetTag().GetLabel()).To(Equal("flag"))
+		Expect(got.GetTag().GetColor()).To(Equal("red"))
+	})
+
+	It("derives an update's mask from a flattened resource's flags, and refuses an update that names no field", func(ctx SpecContext) {
+		r := run(ctx, "thing-tag", "update", "g1", "--color", "blue")
+		Expect(r.code).To(Equal(cli.ExitOK), r.stderr)
+		got := svc.Last("UpdateThingTag").(*examplev1.UpdateThingTagRequest)
+		Expect(got.GetTag().GetColor()).To(Equal("blue"))
+		Expect(got.GetUpdateMask().GetPaths()).To(Equal([]string{"color"}))
+
+		r = run(ctx, "thing-tag", "update", "g2")
+		Expect(r.code).To(Equal(cli.ExitUsage))
+		Expect(r.stderr).To(ContainSubstring("names no field to change"))
+		Expect(svc.Last("UpdateThingTag").(*examplev1.UpdateThingTagRequest).GetTagId()).To(Equal("g1"), "nothing was sent")
+	})
+
+	It("names a flattened field's flag when a required subfield is missing", func(ctx SpecContext) {
+		r := run(ctx, "thing", "tag", "--thing-id", "t1")
+		Expect(r.code).To(Equal(cli.ExitUsage))
+		Expect(r.stderr).To(ContainSubstring("needs --label, or --file giving tag.label"))
+		Expect(svc.Last("TagThing")).To(BeNil())
+	})
+
 	It("builds the request from --file, then positionals, then flags, then the request hook", func(ctx SpecContext) {
 		file := filepath.Join(GinkgoT().TempDir(), "req.json")
 		Expect(os.WriteFile(file, []byte(`{"thing_id":"from-file","thing":{"title":"file","size":3},"request_id":"k-file"}`), 0o600)).To(Succeed())

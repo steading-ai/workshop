@@ -191,8 +191,8 @@ func (g *generator) method(f *protogen.File, s *protogen.Service, mode surface.M
 		}
 	}
 
-	g.inputs(f, m, &sm)
 	sm.UpdateMask = updateMask(m)
+	g.inputs(f, m, &sm)
 
 	tool := false
 	switch opts.GetMcp() {
@@ -285,6 +285,9 @@ func (g *generator) inputs(f *protogen.File, m *protogen.Method, sm *surface.Met
 			if fopts != nil && fopts.Positional != nil {
 				g.refuse(f, el, "is OUTPUT_ONLY, so it can't be positional %d", fopts.GetPositional())
 			}
+			if fopts.GetFlatten() {
+				g.refuse(f, el, "is OUTPUT_ONLY, so it can't be flattened")
+			}
 			continue
 		}
 		if fopts != nil && fopts.Positional != nil {
@@ -295,7 +298,38 @@ func (g *generator) inputs(f *protogen.File, m *protogen.Method, sm *surface.Met
 			positional[fopts.GetPositional()] = append(positional[fopts.GetPositional()], fd)
 			continue
 		}
+		if fopts.GetFlatten() {
+			if fd.Desc.IsList() || fd.Desc.IsMap() || fd.Desc.Kind() != protoreflect.MessageKind || messageFlagType(fd.Desc.Message()) != surface.FlagJSON {
+				g.refuse(f, el, "sets flatten, which only a singular message field that isn't a well-known type takes")
+				continue
+			}
+			creates := strings.HasPrefix(string(m.Desc.Name()), "Create")
+			for _, sub := range fd.Message.Fields {
+				if outputOnly(sub.Desc) || deprecated(sub.Desc) || (creates && identifier(sub.Desc)) {
+					continue
+				}
+				fl := flag(sub)
+				if slices.Contains(surface.ReservedFlags, fl.Name) {
+					g.refuse(f, el, "flattens field %s into the flag --%s, which the CLI keeps for itself", sub.Desc.Name(), fl.Name)
+					continue
+				}
+				fl.Field = name + "." + fl.Field
+				// An update changes only the fields it is given (AIP-134), so
+				// the resource's own REQUIRED fields aren't the update's.
+				partial := sm.UpdateMask != nil && sm.UpdateMask.Resource == name
+				fl.Required = fl.Required && required(fd.Desc) && !partial
+				sm.Flags = append(sm.Flags, fl)
+			}
+			continue
+		}
 		sm.Flags = append(sm.Flags, flag(fd))
+	}
+	seen := map[string]string{}
+	for _, fl := range sm.Flags {
+		if other, ok := seen[fl.Name]; ok {
+			g.refuse(f, m.Input.Desc.FullName(), "gives two fields the flag --%s: %s and %s", fl.Name, other, fl.Field)
+		}
+		seen[fl.Name] = fl.Field
 	}
 	positions := slices.Sorted(maps.Keys(positional))
 	for i, pos := range positions {
@@ -415,8 +449,8 @@ func (g *generator) strayAnnotations(f *protogen.File) {
 			if !requests[m.Desc.FullName()] {
 				for _, fd := range m.Fields {
 					fopts, _ := proto.GetExtension(fd.Desc.Options(), surfacev1.E_Field).(*surfacev1.FieldSurface)
-					if fopts != nil && (fopts.Positional != nil || fopts.GetMaxPageSize() != 0) {
-						g.refuse(f, fd.Desc.FullName(), "sets positional or max_page_size, but its message is no method's request, so nothing reads them")
+					if fopts != nil && (fopts.Positional != nil || fopts.GetMaxPageSize() != 0 || fopts.GetFlatten()) {
+						g.refuse(f, fd.Desc.FullName(), "sets positional, max_page_size or flatten, but its message is no method's request, so nothing reads them")
 					}
 				}
 			}
@@ -559,4 +593,18 @@ func summary(description string) string {
 		}
 	}
 	return first
+}
+
+// deprecated reports whether fd is marked deprecated, which a flattened
+// message's subfield then gets no flag for.
+func deprecated(fd protoreflect.FieldDescriptor) bool {
+	opts, ok := fd.Options().(*descriptorpb.FieldOptions)
+	return ok && opts.GetDeprecated()
+}
+
+// identifier reports whether fd is google.api.field_behavior IDENTIFIER,
+// which the server sets on create (https://google.aip.dev/203#identifier),
+// so a Create method's flattened message gets no flag for it.
+func identifier(fd protoreflect.FieldDescriptor) bool {
+	return slices.Contains(behaviors(fd), annotations.FieldBehavior_IDENTIFIER)
 }

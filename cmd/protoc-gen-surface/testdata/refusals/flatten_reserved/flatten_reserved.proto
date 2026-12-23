@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package refusals.flatten_reserved;
+
+import "steading/surface/v1/options.proto";
+
+option go_package = "example.com/refusals/flatten_reserved";
+
+// ReservedService flattens a field whose subfield takes a name the CLI keeps.
+service ReservedService {
+  // PutBlob would have a --file flag of its own.
+  rpc PutBlob(PutBlobRequest) returns (Empty);
+}
+
+// PutBlobRequest flattens blob, which has a file field.
+message PutBlobRequest {
+  // blob is flattened.
+  Blob blob = 1 [(steading.surface.v1.field).flatten = true];
+}
+
+// Blob names a file.
+message Blob {
+  // file is the blob's file name.
+  string file = 1;
+}
+
+// Empty is an empty message.
+message Empty {}
