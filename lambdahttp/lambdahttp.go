@@ -5,7 +5,10 @@
 //   - HTTPAPI serves an HTTP API's payload format 2.0 events, buffered;
 //   - RESTProxy serves a REST API's proxy events, buffered;
 //   - RESTStream serves a REST API's proxy events in STREAM response
-//     transfer mode, sending the body as the handler flushes it.
+//     transfer mode, sending the body as the handler flushes it;
+//   - Any serves either an HTTP API's or a REST API's event, whichever
+//     it is invoked with, each from its own handler, the first as HTTPAPI
+//     and the second as RESTStream.
 //
 // Request bodies reach the handler exactly as API Gateway delivered them,
 // base64-decoded when flagged and never decompressed, so a gzip body
@@ -18,8 +21,10 @@
 // informational and dropped, and a response with no Content-Type gets one
 // sniffed from its first bytes. API Gateway refuses a streamed response
 // whose metadata, the status and headers, exceeds 16 KB; RESTStream doesn't
-// check. A REST API's path is the event's path, which under a custom
-// domain's base path mapping includes that base path.
+// check. A REST API's request is served at its path relative to the API,
+// the event's resource with its path parameters filled in: the event's
+// path also holds a custom domain's base path, when the request came
+// through a base path mapping.
 //
 // Streaming is unverified end to end. The Lambda custom runtime
 // documentation lists a Lambda-Runtime-Function-Response-Mode: streaming

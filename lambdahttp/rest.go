@@ -32,7 +32,7 @@ func restRequest(ctx context.Context, e events.APIGatewayProxyRequest) (*http.Re
 	}
 	return request{
 		method:    e.HTTPMethod,
-		rawPath:   (&url.URL{Path: e.Path}).EscapedPath(),
+		rawPath:   (&url.URL{Path: apiPath(e)}).EscapedPath(),
 		rawQuery:  query.Encode(),
 		header:    header,
 		body:      e.Body,
@@ -40,6 +40,36 @@ func restRequest(ctx context.Context, e events.APIGatewayProxyRequest) (*http.Re
 		sourceIP:  e.RequestContext.Identity.SourceIP,
 		gatewayID: e.RequestContext.RequestID,
 	}.build(ctx)
+}
+
+// apiPath is the request's path relative to the API: the event's resource
+// with each {name} and {name+} replaced by its path parameter. It leaves
+// out the base path of a custom domain's API mapping
+// (https://docs.aws.amazon.com/apigateway/latest/developerguide/rest-api-mappings.html),
+// which the event's path keeps. An event with no resource is served at its
+// path.
+func apiPath(e events.APIGatewayProxyRequest) string {
+	if e.Resource == "" {
+		return e.Path
+	}
+	var b strings.Builder
+	rest := e.Resource
+	for {
+		open := strings.IndexByte(rest, '{')
+		if open < 0 {
+			b.WriteString(rest)
+			return b.String()
+		}
+		end := strings.IndexByte(rest[open:], '}')
+		if end < 0 {
+			b.WriteString(rest)
+			return b.String()
+		}
+		b.WriteString(rest[:open])
+		name := strings.TrimSuffix(rest[open+1:open+end], "+")
+		b.WriteString(e.PathParameters[name])
+		rest = rest[open+end+1:]
+	}
 }
 
 // RESTProxy returns a Lambda handler serving h from a REST API's proxy

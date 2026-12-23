@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "example.v1.TagThingRequest",
+  "type": "object",
+  "description": "TagThingRequest says which label to add to which thing.",
+  "properties": {
+    "tag": {
+      "description": "tag is the label to add, and the thing it is added to.",
+      "$ref": "#/$defs/example.v1.ThingTag"
+    },
+    "note": {
+      "description": "note is free text recorded with the change.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tag"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "example.v1.ThingTag": {
+      "type": "object",
+      "description": "ThingTag is one label on one thing.",
+      "properties": {
+        "thing_id": {
+          "description": "thing_id identifies the thing.",
+          "type": "string"
+        },
+        "label": {
+          "description": "label is the label.",
+          "type": "string"
+        },
+        "color": {
+          "description": "color is how the label shows; empty for the default.",
+          "type": "string"
+        },
+        "colour": {
+          "description": "colour isn't used; set color.",
+          "type": "string"
+        },
+        "slug": {
+          "description": "slug names the tag in URLs; the server chooses it on create.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thing_id",
+        "label"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
